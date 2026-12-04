@@ -1,10 +1,12 @@
 const { getEnv } = require('./config/env');
 const { connectDB } = require('./config/db');
+const { seedAdmin } = require('./config/seedAdmin');
 const { createApp } = require('./app');
 
 async function start() {
   const env = getEnv();
   await connectDB(env.MONGODB_URI);
+  await seedAdmin(env);
 
   const app = createApp();
   app.listen(env.PORT, () => {
