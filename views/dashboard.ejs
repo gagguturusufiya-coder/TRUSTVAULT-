@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="csrf-token" content="<%= csrfToken %>" />
+  <title>Dashboard — TrustVault</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <nav class="navbar">
+    <div class="brand">
+      <span>TrustVault</span>
+      <span class="brand-badge"><%= currentUser.role === 'admin' ? 'Admin' : 'Vault' %></span>
+    </div>
+    <div class="nav-links">
+      <a href="/dashboard" class="nav-link active">Documents</a>
+      <a href="/audit" class="nav-link">Audit Logs</a>
+      <span class="user-pill"><%= currentUser.username %> (<%= currentUser.email %>)</span>
+      <button type="button" id="logout-btn" class="btn btn-secondary btn-sm">Logout</button>
+    </div>
+  </nav>
+
+  <main class="container">
+    <div id="dash-error" class="alert alert-error"></div>
+    <div id="dash-success" class="alert alert-success"></div>
+
+    <!-- Upload Documents -->
+    <section class="card">
+      <div class="card-header">
+        <h2 class="card-title">Upload Document</h2>
+        <span class="subtitle" style="margin:0;">Max 10 MB • PDF, Office, TXT, PNG, JPG</span>
+      </div>
+      <form id="upload-form" class="inline-form">
+        <input type="file" id="file-input" name="file" accept=".pdf,.doc,.docx,.txt,.xls,.xlsx,.ppt,.pptx,.png,.jpg,.jpeg" required style="flex:1; min-width:220px;" />
+        <button type="submit" id="upload-submit" class="btn btn-primary">Upload Private File</button>
+      </form>
+    </section>
+
+    <!-- My Documents -->
+    <section class="card">
+      <div class="card-header">
+        <h2 class="card-title">My Documents (<%= ownedDocs.length %>)</h2>
+      </div>
+      <% if (ownedDocs.length === 0) { %>
+        <div class="empty-state">You haven't uploaded any documents yet.</div>
+      <% } else { %>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Type &amp; Size</th>
+                <th>Uploaded</th>
+                <th>Shared With</th>
+                <th>Share / Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              <% ownedDocs.forEach(function(doc) { %>
+                <tr>
+                  <td><strong><%= doc.originalName %></strong></td>
+                  <td class="mono"><%= doc.mimeType %><br /><%= Math.ceil(doc.size / 1024) %> KB</td>
+                  <td><%= new Date(doc.createdAt).toLocaleDateString() %></td>
+                  <td>
+                    <% if (!doc.shares || doc.shares.length === 0) { %>
+                      <span class="subtitle" style="margin:0;">Private</span>
+                    <% } else { %>
+                      <% doc.shares.forEach(function(s) { %>
+                        <span class="share-chip">
+                          <span><%= s.user.username %> (<%= s.permission %>)</span>
+                          <button
+                            type="button"
+                            class="share-revoke-btn"
+                            title="Revoke access"
+                            data-doc-id="<%= doc._id %>"
+                            data-user-id="<%= s.user._id %>"
+                            data-user-label="<%= s.user.username %>"
+                          >&times;</button>
+                        </span>
+                      <% }); %>
+                    <% } %>
+                  </td>
+                  <td>
+                    <div class="actions-cell" style="margin-bottom:0.45rem;">
+                      <a href="/api/docs/<%= doc._id %>/view" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">View</a>
+                      <a href="/api/docs/<%= doc._id %>/download" class="btn btn-secondary btn-sm">Download</a>
+                      <button
+                        type="button"
+                        class="btn btn-danger btn-sm delete-doc-btn"
+                        data-doc-id="<%= doc._id %>"
+                        data-doc-name="<%= doc.originalName %>"
+                      >Delete</button>
+                    </div>
+                    <form class="inline-form share-form" data-doc-id="<%= doc._id %>">
+                      <input type="text" name="identifier" placeholder="Email or username" required />
+                      <select name="permission">
+                        <option value="view">View</option>
+                        <option value="download">Download</option>
+                      </select>
+                      <button type="submit" class="btn btn-primary btn-sm">Share</button>
+                    </form>
+                  </td>
+                </tr>
+              <% }); %>
+            </tbody>
+          </table>
+        </div>
+      <% } %>
+    </section>
+
+    <!-- Shared With Me -->
+    <section class="card">
+      <div class="card-header">
+        <h2 class="card-title">Shared With Me (<%= sharedDocs.length %>)</h2>
+      </div>
+      <% if (sharedDocs.length === 0) { %>
+        <div class="empty-state">No documents have been shared with you.</div>
+      <% } else { %>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Type &amp; Size</th>
+                <th>Uploaded</th>
+                <th>Permission</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              <% sharedDocs.forEach(function(doc) { %>
+                <tr>
+                  <td><strong><%= doc.originalName %></strong></td>
+                  <td class="mono"><%= doc.mimeType %><br /><%= Math.ceil(doc.size / 1024) %> KB</td>
+                  <td><%= new Date(doc.createdAt).toLocaleDateString() %></td>
+                  <td>
+                    <span class="badge <%= doc.permission === 'download' ? 'badge-download' : 'badge-view' %>">
+                      <%= doc.permission === 'download' ? 'Download' : 'View Only' %>
+                    </span>
+                  </td>
+                  <td class="actions-cell">
+                    <a href="/api/docs/<%= doc._id %>/view" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">View</a>
+                    <% if (doc.permission === 'download') { %>
+                      <a href="/api/docs/<%= doc._id %>/download" class="btn btn-primary btn-sm">Download</a>
+                    <% } %>
+                  </td>
+                </tr>
+              <% }); %>
+            </tbody>
+          </table>
+        </div>
+      <% } %>
+    </section>
+  </main>
+
+  <script src="/js/dashboard.js"></script>
+</body>
+</html>
