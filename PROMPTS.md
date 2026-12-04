@@ -17,3 +17,9 @@
 - **What the AI got wrong**: Imported `connect-mongo` as a default export (`const MongoStore = require('connect-mongo')`), which threw `TypeError: MongoStore.create is not a function` in `connect-mongo` v6.
 - **How I caught it**: Running `npm test` failed 9 tests across `tests/auth.test.js` and `tests/health.test.js` with `MongoStore.create is not a function`.
 - **What I changed**: Updated `app.js` to use the named export `const { MongoStore } = require('connect-mongo')`, after which all 15 tests passed.
+
+## Entry 4 — Milestone 3 (Central Policy, Documents, GridFS & Sharing)
+- **Prompt**: Implement Milestone 3 (`Document` and `Share` models with unique compound index, centralized `authorize(user, doc, action)` in `services/policy.js` covering G1–G4, GridFS `storageService.js`, Multer memoryStorage with 10 MB limit and MIME+extension validation, document routes, `tests/gates.test.js`, and `tests/hardening.test.js`).
+- **What the AI got wrong**: None during Milestone 3; all 24 tests across all 4 suites passed on the first run.
+- **How I caught it**: Verified via `npm test`.
+- **What I changed**: No fixes required.

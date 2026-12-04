@@ -11,6 +11,7 @@ const { configurePassport } = require('./config/passport');
 const { ensureCsrfToken } = require('./middleware/csrf');
 const { createApiLimiter } = require('./middleware/rateLimit');
 const { createAuthRouter } = require('./routes/auth');
+const { createDocsRouter } = require('./routes/docs');
 const { notFoundHandler, errorHandler } = require('./middleware/errorHandler');
 
 /**
@@ -68,6 +69,7 @@ function createApp() {
   });
 
   app.use('/api/auth', createAuthRouter());
+  app.use('/api/docs', createDocsRouter());
 
   app.use(notFoundHandler);
   app.use(errorHandler);
