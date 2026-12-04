@@ -1,0 +1,35 @@
+name: TrustVault CI
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    strategy:
+      matrix:
+        node-version: [20.x, 22.x]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js ${{ matrix.node-version }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run Jest and Supertest suite
+        env:
+          NODE_ENV: test
+          SESSION_SECRET: ci-test-session-secret-at-least-32-chars!!
+          MAX_UPLOAD_BYTES: 10485760
+        run: npm test
