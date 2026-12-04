@@ -9,6 +9,7 @@ const { requireAuth } = require('../middleware/auth');
 const { csrfProtection } = require('../middleware/csrf');
 const { createAuthLimiter } = require('../middleware/rateLimit');
 const { getEnv } = require('../config/env');
+const { recordAudit, getClientIp } = require('../services/auditService');
 
 // Pre-computed dummy hash for constant-time login failure when user does not exist.
 const DUMMY_BCRYPT_HASH = '$2b$12$C6UzMDM.H6dfI/f/IKcEeO6rV6sT9E0w4G0Y2n1yV2yN7N8x0z7iG';
@@ -122,22 +123,41 @@ function createAuthRouter() {
 
       // Generic error prevents user enumeration and hides whether account is Google-only.
       if (!user || !user.passwordHash || !passwordMatches) {
+        await recordAudit({
+          actor: user ? user._id : null,
+          action: 'denied',
+          ip: getClientIp(req),
+        });
         return res.status(401).json({ error: 'Invalid email or password' });
       }
 
       await establishAuthenticatedSession(req, user);
+      await recordAudit({
+        actor: user._id,
+        action: 'login',
+        ip: getClientIp(req),
+      });
       return res.status(200).json({ user: serializeUser(user) });
     } catch (err) {
       return next(err);
     }
   });
 
-  router.post('/logout', requireAuth, csrfProtection, (req, res, next) => {
-    req.session.destroy((err) => {
-      if (err) return next(err);
-      res.clearCookie('trustvault.sid');
-      return res.status(200).json({ message: 'Logged out' });
-    });
+  router.post('/logout', requireAuth, csrfProtection, async (req, res, next) => {
+    try {
+      await recordAudit({
+        actor: req.user._id,
+        action: 'logout',
+        ip: getClientIp(req),
+      });
+      req.session.destroy((err) => {
+        if (err) return next(err);
+        res.clearCookie('trustvault.sid');
+        return res.status(200).json({ message: 'Logged out' });
+      });
+    } catch (err) {
+      return next(err);
+    }
   });
 
   router.get('/google', (req, res, next) => {
@@ -166,6 +186,11 @@ function createAuthRouter() {
         }
         try {
           await establishAuthenticatedSession(req, user);
+          await recordAudit({
+            actor: user._id,
+            action: 'login',
+            ip: getClientIp(req),
+          });
           return res.redirect('/dashboard');
         } catch (sessionErr) {
           return next(sessionErr);

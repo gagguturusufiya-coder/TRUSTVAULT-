@@ -23,3 +23,9 @@
 - **What the AI got wrong**: None during Milestone 3; all 24 tests across all 4 suites passed on the first run.
 - **How I caught it**: Verified via `npm test`.
 - **What I changed**: No fixes required.
+
+## Entry 5 — Milestone 4 (Tamper-Evident Audit Trail)
+- **Prompt**: Implement Milestone 4 (`AuditLog` model with append-only pre-hooks, SHA-256 hash chain using canonical JSON and `GENESIS`, multi-instance concurrency-safe `seq` generation with `E11000` retry, audit logging for all 9 actions, `GET /api/audit` and `GET /api/audit/verify`, and `tests/audit.test.js`).
+- **What the AI got wrong**: None during Milestone 4; all 29 tests across 5 suites passed on the first run.
+- **How I caught it**: Verified via `npm test`.
+- **What I changed**: No fixes required.

@@ -8,6 +8,7 @@ const { requireAuth } = require('../middleware/auth');
 const { csrfProtection } = require('../middleware/csrf');
 const { createUploadMiddleware, sanitizeFilename } = require('../middleware/upload');
 const { authorize } = require('../services/policy');
+const { recordAudit, getClientIp } = require('../services/auditService');
 const {
   uploadBufferToGridFS,
   openDownloadStream,
@@ -38,10 +39,23 @@ async function handleDocumentStream(req, res, next, action) {
     const decision = await authorize(req.user, doc, action);
 
     if (!decision.allowed) {
+      await recordAudit({
+        actor: req.user._id,
+        action: 'denied',
+        documentId: doc ? doc._id : null,
+        ip: getClientIp(req),
+      });
       return res
         .status(decision.status)
         .json({ error: decision.status === 404 ? 'Document not found' : 'Forbidden' });
     }
+
+    await recordAudit({
+      actor: req.user._id,
+      action,
+      documentId: doc._id,
+      ip: getClientIp(req),
+    });
 
     const disposition = action === 'view' ? 'inline' : 'attachment';
     res.setHeader('Content-Type', doc.mimeType);
@@ -130,6 +144,18 @@ function createDocsRouter() {
         gridFsId,
       });
 
+      try {
+        await recordAudit({
+          actor: req.user._id,
+          action: 'upload',
+          documentId: doc._id,
+          ip: getClientIp(req),
+        });
+      } catch (auditErr) {
+        await Document.deleteOne({ _id: doc._id }).catch(() => {});
+        throw auditErr;
+      }
+
       return res.status(201).json({ document: doc.toJSON() });
     } catch (err) {
       // Clean up GridFS blob if Document creation failed so no orphaned file remains.
@@ -163,6 +189,12 @@ function createDocsRouter() {
       const doc = await Document.findById(req.params.id);
       const decision = await authorize(req.user, doc, 'share');
       if (!decision.allowed) {
+        await recordAudit({
+          actor: req.user._id,
+          action: 'denied',
+          documentId: doc ? doc._id : null,
+          ip: getClientIp(req),
+        });
         return res
           .status(decision.status)
           .json({ error: decision.status === 404 ? 'Document not found' : 'Forbidden' });
@@ -194,6 +226,14 @@ function createDocsRouter() {
         { upsert: true, new: true, runValidators: true }
       );
 
+      await recordAudit({
+        actor: req.user._id,
+        action: 'share',
+        documentId: doc._id,
+        targetUser: targetUser._id,
+        ip: getClientIp(req),
+      });
+
       return res.status(200).json({ share: share.toJSON() });
     } catch (err) {
       return next(err);
@@ -213,6 +253,12 @@ function createDocsRouter() {
       const doc = await Document.findById(req.params.id);
       const decision = await authorize(req.user, doc, 'revoke');
       if (!decision.allowed) {
+        await recordAudit({
+          actor: req.user._id,
+          action: 'denied',
+          documentId: doc ? doc._id : null,
+          ip: getClientIp(req),
+        });
         return res
           .status(decision.status)
           .json({ error: decision.status === 404 ? 'Document not found' : 'Forbidden' });
@@ -226,6 +272,14 @@ function createDocsRouter() {
       if (!deleted) {
         return res.status(404).json({ error: 'Share not found' });
       }
+
+      await recordAudit({
+        actor: req.user._id,
+        action: 'revoke',
+        documentId: doc._id,
+        targetUser: req.params.userId,
+        ip: getClientIp(req),
+      });
 
       return res.status(200).json({ message: 'Access revoked' });
     } catch (err) {
@@ -243,6 +297,12 @@ function createDocsRouter() {
       const doc = await Document.findById(req.params.id);
       const decision = await authorize(req.user, doc, 'delete');
       if (!decision.allowed) {
+        await recordAudit({
+          actor: req.user._id,
+          action: 'denied',
+          documentId: doc ? doc._id : null,
+          ip: getClientIp(req),
+        });
         return res
           .status(decision.status)
           .json({ error: decision.status === 404 ? 'Document not found' : 'Forbidden' });
@@ -251,6 +311,12 @@ function createDocsRouter() {
       await Share.deleteMany({ documentId: doc._id });
       await Document.deleteOne({ _id: doc._id });
       await deleteFromGridFS(doc.gridFsId);
+      await recordAudit({
+        actor: req.user._id,
+        action: 'delete',
+        documentId: doc._id,
+        ip: getClientIp(req),
+      });
 
       return res.status(200).json({ message: 'Document deleted' });
     } catch (err) {
