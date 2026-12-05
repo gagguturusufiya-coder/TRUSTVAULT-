@@ -1,4 +1,5 @@
 const request = require('supertest');
+const mongoose = require('mongoose');
 const bcrypt = require('bcrypt');
 const passport = require('passport');
 const { createApp } = require('../app');
@@ -282,5 +283,30 @@ describe('Milestone 2: Authentication, Sessions, Google OAuth & Security Middlew
     const meRes = await agent.get('/api/auth/me');
     expect(meRes.status).toBe(200);
     expect(meRes.body.user.email).toBe('alice.reg@example.com');
+  });
+
+  test('Session expiration prevents further access to protected routes', async () => {
+    const app = createApp();
+    const agent = request.agent(app);
+    const csrf = (await agent.get('/api/auth/csrf')).body.csrfToken;
+
+    await agent
+      .post('/api/auth/register')
+      .set('x-csrf-token', csrf)
+      .send({
+        name: 'Expiry User',
+        email: 'expiry@example.com',
+        password: 'StrongPassword123!',
+      });
+
+    expect((await agent.get('/api/auth/me')).status).toBe(200);
+
+    // Expire all stored sessions in MongoDB
+    await mongoose.connection.db
+      .collection('sessions')
+      .updateMany({}, { $set: { expires: new Date(Date.now() - 60 * 1000) } });
+
+    expect((await agent.get('/api/auth/me')).status).toBe(401);
+    expect((await agent.get('/api/documents/mine')).status).toBe(401);
   });
 });
