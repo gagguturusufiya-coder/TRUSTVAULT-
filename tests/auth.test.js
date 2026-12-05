@@ -259,4 +259,28 @@ describe('Milestone 2: Authentication, Sessions, Google OAuth & Security Middlew
 
     expect(lastStatus).toBe(429);
   });
+
+  test('POST /api/auth/register supports name field, forces user role, and authenticates session', async () => {
+    const app = createApp();
+    const agent = request.agent(app);
+    const csrf = (await agent.get('/api/auth/csrf')).body.csrfToken;
+
+    const res = await agent
+      .post('/api/auth/register')
+      .set('x-csrf-token', csrf)
+      .send({
+        name: 'Alice Example',
+        email: 'alice.reg@example.com',
+        password: 'StrongPassword123!',
+        role: 'admin',
+      });
+
+    expect(res.status).toBe(201);
+    expect(res.body.user.name).toBe('Alice Example');
+    expect(res.body.user.role).toBe('user');
+
+    const meRes = await agent.get('/api/auth/me');
+    expect(meRes.status).toBe(200);
+    expect(meRes.body.user.email).toBe('alice.reg@example.com');
+  });
 });
