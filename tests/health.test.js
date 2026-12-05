@@ -1,6 +1,6 @@
 const request = require('supertest');
 const { createApp } = require('../app');
-const { validateEnv } = require('../config/env');
+const { validateEnv, resetEnvCache } = require('../config/env');
 const { setupTestDB, teardownTestDB } = require('./setup');
 const { getBucket } = require('../config/db');
 
@@ -72,5 +72,35 @@ describe('Milestone 1: Scaffold, Env Validation, DB & Error Handling', () => {
         MAX_UPLOAD_BYTES: String(11 * 1024 * 1024),
       })
     ).toThrow(/MAX_UPLOAD_BYTES/);
+  });
+
+  test('validateEnv supports MAX_FILE_SIZE and CORS_ORIGIN allowlist', async () => {
+    const parsed = validateEnv({
+      NODE_ENV: 'test',
+      SESSION_SECRET: 'test-secret-123456',
+      MAX_FILE_SIZE: '5242880',
+      CORS_ORIGIN: 'https://app.example.com, https://admin.example.com',
+    });
+    expect(parsed.MAX_FILE_SIZE).toBe(5242880);
+    expect(parsed.MAX_UPLOAD_BYTES).toBe(5242880);
+    expect(parsed.corsOrigins).toEqual(['https://app.example.com', 'https://admin.example.com']);
+
+    process.env.CORS_ORIGIN = 'https://app.example.com';
+    resetEnvCache();
+    const app = createApp();
+
+    const allowedRes = await request(app)
+      .get('/health')
+      .set('Origin', 'https://app.example.com');
+    expect(allowedRes.headers['access-control-allow-origin']).toBe('https://app.example.com');
+    expect(allowedRes.headers['access-control-allow-credentials']).toBe('true');
+
+    const blockedRes = await request(app)
+      .get('/health')
+      .set('Origin', 'https://evil.example.com');
+    expect(blockedRes.headers['access-control-allow-origin']).toBeUndefined();
+
+    delete process.env.CORS_ORIGIN;
+    resetEnvCache();
   });
 });

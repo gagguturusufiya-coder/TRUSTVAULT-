@@ -20,12 +20,19 @@ const envSchema = z
     GOOGLE_CLIENT_ID: z.string().trim().optional().or(z.literal('')),
     GOOGLE_CLIENT_SECRET: z.string().trim().optional().or(z.literal('')),
     GOOGLE_CALLBACK_URL: z.string().trim().optional().or(z.literal('')),
+    MAX_FILE_SIZE: z.coerce
+      .number()
+      .int()
+      .positive()
+      .max(10 * 1024 * 1024)
+      .optional(),
     MAX_UPLOAD_BYTES: z.coerce
       .number()
       .int()
       .positive()
       .max(10 * 1024 * 1024)
       .default(DEFAULT_MAX_UPLOAD_BYTES),
+    CORS_ORIGIN: z.string().trim().optional().or(z.literal('')),
   })
   .superRefine((data, ctx) => {
     // Require MongoDB URI outside of test runs (tests use mongodb-memory-server).
@@ -102,8 +109,18 @@ function validateEnv(rawEnv = process.env) {
   }
 
   const env = parsed.data;
+  const maxUploadBytes = env.MAX_FILE_SIZE ?? env.MAX_UPLOAD_BYTES ?? DEFAULT_MAX_UPLOAD_BYTES;
+  const corsOrigins = env.CORS_ORIGIN
+    ? env.CORS_ORIGIN.split(',')
+        .map((o) => o.trim())
+        .filter(Boolean)
+    : [];
+
   return {
     ...env,
+    MAX_UPLOAD_BYTES: maxUploadBytes,
+    MAX_FILE_SIZE: maxUploadBytes,
+    corsOrigins,
     isProduction: env.NODE_ENV === 'production',
     isTest: env.NODE_ENV === 'test',
     googleOAuthEnabled: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),

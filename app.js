@@ -4,6 +4,7 @@ const mongoose = require('mongoose');
 const session = require('express-session');
 const { MongoStore } = require('connect-mongo');
 const helmet = require('helmet');
+const cors = require('cors');
 const mongoSanitize = require('express-mongo-sanitize');
 const passport = require('passport');
 
@@ -35,6 +36,20 @@ function createApp() {
   }
 
   app.use(helmet());
+  // Enforce strict origin allowlist when CORS_ORIGIN is configured; never use wildcard with credentials.
+  if (env.corsOrigins.length > 0) {
+    app.use(
+      cors({
+        origin(origin, callback) {
+          if (!origin || env.corsOrigins.includes(origin)) {
+            return callback(null, true);
+          }
+          return callback(null, false);
+        },
+        credentials: true,
+      })
+    );
+  }
   // Serve only static UI CSS/JS assets; user documents are never stored on disk.
   app.use(express.static(path.join(__dirname, 'public')));
   app.use(express.json({ limit: '1mb' }));
