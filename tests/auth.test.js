@@ -309,4 +309,59 @@ describe('Milestone 2: Authentication, Sessions, Google OAuth & Security Middlew
     expect((await agent.get('/api/auth/me')).status).toBe(401);
     expect((await agent.get('/api/documents/mine')).status).toBe(401);
   });
+
+  test('Public Google OAuth allows any verified Google account, rejects unverified email, and redirects on failure', async () => {
+    const g1 = await findOrCreateGoogleUser({
+      id: 'google-sub-a1',
+      displayName: 'Public User One',
+      emails: [{ value: 'person1@gmail.com', verified: true }],
+    });
+    const g2 = await findOrCreateGoogleUser({
+      id: 'google-sub-b2',
+      displayName: 'Public User Two',
+      emails: [{ value: 'person2@company.org', verified: true }],
+    });
+
+    expect(g1.role).toBe('user');
+    expect(g1.name).toBe('Public User One');
+    expect(g2.role).toBe('user');
+    expect(g2.name).toBe('Public User Two');
+    expect(g1._id.toString()).not.toBe(g2._id.toString());
+
+    // Existing Google user logs back in cleanly
+    const g1Again = await findOrCreateGoogleUser({
+      id: 'google-sub-a1',
+      displayName: 'Public User One',
+      emails: [{ value: 'person1@gmail.com', verified: true }],
+    });
+    expect(g1Again._id.toString()).toBe(g1._id.toString());
+
+    // Unverified Google email is rejected
+    await expect(
+      findOrCreateGoogleUser({
+        id: 'google-sub-unverified',
+        emails: [{ value: 'spoof@example.com', verified: false }],
+      })
+    ).rejects.toThrow(/verified email/i);
+
+    // Failed OAuth callback redirects to /login?error=oauth_failed
+    process.env.GOOGLE_CLIENT_ID = 'test-client-id';
+    process.env.GOOGLE_CLIENT_SECRET = 'test-client-secret';
+    process.env.GOOGLE_CALLBACK_URL = 'http://localhost:3000/api/auth/google/callback';
+    resetEnvCache();
+
+    const app = createApp();
+    jest.spyOn(passport, 'authenticate').mockImplementation((strategy, options, cb) => {
+      return (req, res, next) => cb(new Error('access_denied'), null);
+    });
+
+    const failRes = await request(app).get('/api/auth/google/callback');
+    expect(failRes.status).toBe(302);
+    expect(failRes.headers.location).toBe('/login?error=oauth_failed');
+
+    delete process.env.GOOGLE_CLIENT_ID;
+    delete process.env.GOOGLE_CLIENT_SECRET;
+    delete process.env.GOOGLE_CALLBACK_URL;
+    resetEnvCache();
+  });
 });

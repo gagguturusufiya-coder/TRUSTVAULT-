@@ -10,9 +10,13 @@ const User = require('../models/User');
 async function findOrCreateGoogleUser(profile) {
   const emailObj = Array.isArray(profile.emails) ? profile.emails[0] : null;
   const email = emailObj && emailObj.value ? emailObj.value.trim().toLowerCase() : null;
+  const isVerified =
+    emailObj &&
+    emailObj.verified !== false &&
+    (!profile._json || profile._json.email_verified !== false);
 
-  if (!email) {
-    throw new Error('Google account did not provide an email address');
+  if (!email || !isVerified) {
+    throw new Error('Google account must provide a verified email address');
   }
 
   let user = await User.findOne({ $or: [{ googleId: profile.id }, { email }] });
@@ -37,7 +41,11 @@ async function findOrCreateGoogleUser(profile) {
     username = `${baseUsername}-${crypto.randomBytes(3).toString('hex')}`;
   }
 
+  const displayName =
+    (profile.displayName && profile.displayName.trim().slice(0, 100)) || username;
+
   user = await User.create({
+    name: displayName,
     username,
     email,
     passwordHash: null,

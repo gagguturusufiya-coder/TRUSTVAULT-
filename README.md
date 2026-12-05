@@ -114,14 +114,19 @@ trustvault/
 
 ---
 
-## Google OAuth 2.0 Configuration
+## Google OAuth 2.0 Configuration (Public Login for Everyone)
 
-1. Open [Google Cloud Console](https://console.cloud.google.com/) -> **APIs & Services** -> **Credentials**.
-2. Create an **OAuth 2.0 Client ID** (Web application).
-3. Add **Authorized redirect URIs**:
-   - Local: `http://localhost:3000/api/auth/google/callback`
-   - Production: `https://<your-app-domain>/api/auth/google/callback`
-4. Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_CALLBACK_URL` in your `.env` (or hosting provider dashboard). Never commit credentials to Git.
+1. Open [Google Cloud Console](https://console.cloud.google.com/) -> **APIs & Services** -> **OAuth consent screen**:
+   - Choose **User Type: External** so any Google account (not just your organization) can sign in.
+   - Add only the non-sensitive scopes: `openid`, `email`, and `profile`.
+   - Under **Publishing status**, click **Publish App** to move from *Testing* to **In production**. (If left in *Testing* mode, Google blocks everyone except manually listed test users.)
+2. Go to **APIs & Services** -> **Credentials** -> **Create Credentials** -> **OAuth client ID** (Web application):
+   - **Authorized JavaScript origins**: `http://localhost:3000` and `https://<your-app-domain>`
+   - **Authorized redirect URIs**:
+     - Local: `http://localhost:3000/api/auth/google/callback`
+     - Production: `https://<your-app-domain>/api/auth/google/callback`
+3. Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_CALLBACK_URL` in your `.env` (or hosting provider dashboard). Never commit credentials to Git.
+4. Once deployed, verify end-to-end with **two different Google accounts** (new registration + existing account login) before considering public Google login verified.
 
 ---
 

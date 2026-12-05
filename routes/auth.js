@@ -210,7 +210,12 @@ function createAuthRouter() {
       { session: false },
       async (err, user) => {
         if (err || !user) {
-          return res.status(401).json({ error: 'Google authentication failed' });
+          await recordAudit({
+            actor: null,
+            action: 'denied',
+            ip: getClientIp(req),
+          }).catch(() => {});
+          return res.redirect('/login?error=oauth_failed');
         }
         try {
           await establishAuthenticatedSession(req, user);
