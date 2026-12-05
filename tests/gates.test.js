@@ -286,4 +286,35 @@ describe('Milestone 3: Security Gates G1–G4 (Policy, GridFS, Sharing & Revocat
 
     expect((await bob.agent.get(`/api/documents/${docId}/download`)).status).toBe(200);
   });
+
+  test('Phase 4: GET /api/documents/:id/shares returns active shares to owner and blocks non-owners', async () => {
+    const app = createApp();
+    const alice = await signupAndGetAgent(app, { username: 'alice', email: 'alice@example.com' });
+    const bob = await signupAndGetAgent(app, { username: 'bob', email: 'bob@example.com' });
+    const carol = await signupAndGetAgent(app, { username: 'carol', email: 'carol@example.com' });
+
+    const uploadRes = await alice.agent
+      .post('/api/documents/upload')
+      .set('x-csrf-token', alice.csrf)
+      .attach('file', Buffer.from('share list doc'), {
+        filename: 'list.txt',
+        contentType: 'text/plain',
+      });
+    const docId = uploadRes.body.document._id;
+
+    await alice.agent
+      .post(`/api/documents/${docId}/share`)
+      .set('x-csrf-token', alice.csrf)
+      .send({ identifier: 'bob@example.com', permission: 'view' });
+
+    const ownerShares = await alice.agent.get(`/api/documents/${docId}/shares`);
+    expect(ownerShares.status).toBe(200);
+    expect(ownerShares.body.shares).toHaveLength(1);
+    expect(ownerShares.body.shares[0].status).toBe('active');
+    expect(ownerShares.body.shares[0].permission).toBe('view');
+
+    // Shared user (Bob) and unshared user (Carol) cannot list document shares
+    expect((await bob.agent.get(`/api/documents/${docId}/shares`)).status).toBe(403);
+    expect((await carol.agent.get(`/api/documents/${docId}/shares`)).status).toBe(404);
+  });
 });

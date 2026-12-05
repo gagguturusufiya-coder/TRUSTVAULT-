@@ -50,7 +50,10 @@ function createPagesRouter() {
         .lean();
 
       const ownedIds = rawOwned.map((d) => d._id);
-      const docShares = await Share.find({ documentId: { $in: ownedIds } })
+      const docShares = await Share.find({
+        documentId: { $in: ownedIds },
+        status: { $ne: 'revoked' },
+      })
         .populate('userId', 'username email')
         .lean();
 
@@ -70,7 +73,10 @@ function createPagesRouter() {
         shares: sharesByDoc.get(d._id.toString()) || [],
       }));
 
-      const incomingShares = await Share.find({ userId: req.user._id })
+      const incomingShares = await Share.find({
+        userId: req.user._id,
+        status: { $ne: 'revoked' },
+      })
         .populate('documentId')
         .sort({ updatedAt: -1 })
         .lean();

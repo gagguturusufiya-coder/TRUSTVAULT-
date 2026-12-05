@@ -25,14 +25,14 @@ async function authorize(user, doc, action) {
     return { allowed: true, status: 200, level: isOwner ? 'owner' : 'admin' };
   }
 
-  // Always read the live Share record from the database (G2: immediate revoke).
+  // Always read the live active Share record from the database (G2: immediate revoke).
   const share = await Share.findOne({
     documentId: doc._id,
     userId: user._id,
   }).lean();
 
-  // No share record -> treat as non-existent (404) so doc IDs cannot be enumerated (G1).
-  if (!share) {
+  // No active share record -> treat as non-existent (404) so doc IDs cannot be enumerated (G1).
+  if (!share || share.status === 'revoked') {
     return { allowed: false, status: 404, reason: 'not_found' };
   }
 

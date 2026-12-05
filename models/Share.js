@@ -22,6 +22,16 @@ const shareSchema = new mongoose.Schema(
       ref: 'User',
       required: true,
     },
+    status: {
+      type: String,
+      enum: ['active', 'revoked'],
+      default: 'active',
+      required: true,
+    },
+    revokedAt: {
+      type: Date,
+      default: null,
+    },
     updatedAt: {
       type: Date,
       default: Date.now,

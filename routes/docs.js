@@ -95,7 +95,7 @@ function createDocsRouter() {
   router.get('/', requireAuth, async (req, res, next) => {
     try {
       const owned = await Document.find({ ownerId: req.user._id }).sort({ createdAt: -1 });
-      const shares = await Share.find({ userId: req.user._id })
+      const shares = await Share.find({ userId: req.user._id, status: { $ne: 'revoked' } })
         .populate('documentId')
         .sort({ updatedAt: -1 });
 
@@ -127,7 +127,7 @@ function createDocsRouter() {
 
   router.get('/shared', requireAuth, async (req, res, next) => {
     try {
-      const shares = await Share.find({ userId: req.user._id })
+      const shares = await Share.find({ userId: req.user._id, status: { $ne: 'revoked' } })
         .populate('documentId')
         .sort({ updatedAt: -1 });
 
@@ -211,6 +211,31 @@ function createDocsRouter() {
     handleDocumentStream(req, res, next, 'download')
   );
 
+  // List active shares for a document (owner or admin only).
+  router.get('/:id/shares', requireAuth, async (req, res, next) => {
+    try {
+      if (!mongoose.isValidObjectId(req.params.id)) {
+        return res.status(404).json({ error: 'Document not found' });
+      }
+
+      const doc = await Document.findById(req.params.id);
+      const decision = await authorize(req.user, doc, 'share');
+      if (!decision.allowed) {
+        return res
+          .status(decision.status)
+          .json({ error: decision.status === 404 ? 'Document not found' : 'Forbidden' });
+      }
+
+      const shares = await Share.find({ documentId: doc._id, status: { $ne: 'revoked' } })
+        .populate('userId', 'name username email')
+        .sort({ updatedAt: -1 });
+
+      return res.json({ shares: shares.map((s) => s.toJSON()) });
+    } catch (err) {
+      return next(err);
+    }
+  });
+
   // Share or update share permission for one target user.
   router.post('/:id/share', requireAuth, csrfProtection, async (req, res, next) => {
     try {
@@ -258,6 +283,8 @@ function createDocsRouter() {
         {
           permission: parsed.data.permission,
           grantedBy: req.user._id,
+          status: 'active',
+          revokedAt: null,
           updatedAt: new Date(),
         },
         { upsert: true, new: true, runValidators: true }
