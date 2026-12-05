@@ -247,4 +247,43 @@ describe('Milestone 3: Security Gates G1–G4 (Policy, GridFS, Sharing & Revocat
     const gridFiles = await getBucket().find({ _id: gridFsId }).toArray();
     expect(gridFiles).toHaveLength(0);
   });
+
+  test('Phase 3: /api/documents/upload, /mine, /shared, and server-generated storedName', async () => {
+    const app = createApp();
+    const alice = await signupAndGetAgent(app, { username: 'alice', email: 'alice@example.com' });
+    const bob = await signupAndGetAgent(app, { username: 'bob', email: 'bob@example.com' });
+
+    const uploadRes = await alice.agent
+      .post('/api/documents/upload')
+      .set('x-csrf-token', alice.csrf)
+      .attach('file', Buffer.from('phase 3 content'), {
+        filename: 'brief.pdf',
+        contentType: 'application/pdf',
+      });
+
+    expect(uploadRes.status).toBe(201);
+    expect(uploadRes.body.document.storedName).toBeUndefined();
+    expect(uploadRes.body.document.gridFsId).toBeUndefined();
+
+    const docId = uploadRes.body.document._id;
+    const dbDoc = await Document.findById(docId);
+    expect(dbDoc.storedName).toMatch(/^[0-9a-f-]+\.pdf$/i);
+    expect(dbDoc.storedName).not.toBe('brief.pdf');
+
+    const mineRes = await alice.agent.get('/api/documents/mine');
+    expect(mineRes.status).toBe(200);
+    expect(mineRes.body.documents).toHaveLength(1);
+
+    await alice.agent
+      .post(`/api/documents/${docId}/share`)
+      .set('x-csrf-token', alice.csrf)
+      .send({ identifier: 'bob@example.com', permission: 'download' });
+
+    const sharedRes = await bob.agent.get('/api/documents/shared');
+    expect(sharedRes.status).toBe(200);
+    expect(sharedRes.body.documents).toHaveLength(1);
+    expect(sharedRes.body.documents[0].permission).toBe('download');
+
+    expect((await bob.agent.get(`/api/documents/${docId}/download`)).status).toBe(200);
+  });
 });

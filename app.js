@@ -92,7 +92,9 @@ function createApp() {
   });
 
   app.use('/api/auth', createAuthRouter());
-  app.use('/api/docs', createDocsRouter());
+  const docsRouter = createDocsRouter();
+  app.use('/api/docs', docsRouter);
+  app.use('/api/documents', docsRouter);
   app.use('/api/audit', createAuditRouter());
   app.use('/', createPagesRouter());
 

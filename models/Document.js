@@ -15,6 +15,11 @@ const documentSchema = new mongoose.Schema(
       trim: true,
       maxlength: 255,
     },
+    // Unique server-generated storage identifier used inside GridFS (never exposed).
+    storedName: {
+      type: String,
+      default: null,
+    },
     mimeType: {
       type: String,
       required: true,
@@ -38,6 +43,7 @@ const documentSchema = new mongoose.Schema(
     toJSON: {
       transform(doc, ret) {
         delete ret.gridFsId;
+        delete ret.storedName;
         delete ret.__v;
         return ret;
       },

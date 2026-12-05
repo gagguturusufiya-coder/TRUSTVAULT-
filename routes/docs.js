@@ -1,3 +1,5 @@
+const crypto = require('crypto');
+const path = require('path');
 const express = require('express');
 const mongoose = require('mongoose');
 const { z } = require('zod');
@@ -114,8 +116,37 @@ function createDocsRouter() {
     }
   });
 
+  router.get('/mine', requireAuth, async (req, res, next) => {
+    try {
+      const owned = await Document.find({ ownerId: req.user._id }).sort({ createdAt: -1 });
+      return res.json({ documents: owned.map((d) => d.toJSON()) });
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  router.get('/shared', requireAuth, async (req, res, next) => {
+    try {
+      const shares = await Share.find({ userId: req.user._id })
+        .populate('documentId')
+        .sort({ updatedAt: -1 });
+
+      const documents = shares
+        .filter((s) => s.documentId)
+        .map((s) => ({
+          ...s.documentId.toJSON(),
+          permission: s.permission,
+          sharedAt: s.updatedAt,
+        }));
+
+      return res.json({ documents });
+    } catch (err) {
+      return next(err);
+    }
+  });
+
   // Upload a private document into GridFS.
-  router.post('/', requireAuth, csrfProtection, uploadSingle, async (req, res, next) => {
+  async function handleUpload(req, res, next) {
     let gridFsId = null;
     try {
       if (!req.file) {
@@ -126,11 +157,13 @@ function createDocsRouter() {
       }
 
       const safeName = sanitizeFilename(req.file.originalname);
+      const ext = path.extname(safeName).toLowerCase();
+      const storedName = `${crypto.randomUUID()}${ext}`;
       const mimeType = req.file.mimetype.split(';')[0].trim().toLowerCase();
 
       gridFsId = await uploadBufferToGridFS({
         buffer: req.file.buffer,
-        filename: safeName,
+        filename: storedName,
         contentType: mimeType,
         metadata: { ownerId: req.user._id.toString() },
       });
@@ -139,6 +172,7 @@ function createDocsRouter() {
       const doc = await Document.create({
         ownerId: req.user._id,
         originalName: safeName,
+        storedName,
         mimeType,
         size: req.file.size,
         gridFsId,
@@ -164,7 +198,10 @@ function createDocsRouter() {
       }
       return next(err);
     }
-  });
+  }
+
+  router.post('/', requireAuth, csrfProtection, uploadSingle, handleUpload);
+  router.post('/upload', requireAuth, csrfProtection, uploadSingle, handleUpload);
 
   router.get('/:id/view', requireAuth, (req, res, next) =>
     handleDocumentStream(req, res, next, 'view')
