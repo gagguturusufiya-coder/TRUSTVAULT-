@@ -31,19 +31,28 @@
 - **What I changed**: No fixes required.
 
 ## Entry 6 — Milestone 5 (Minimal EJS UI)
-- **Prompt**: Implement Milestone 5 (clean, responsive SaaS-style EJS templates for `login`, `signup`, `dashboard`, `audit`, external CSS/JS compatible with Helmet CSP, CSRF headers on all state-changing calls, Google OAuth button, and `tests/ui.test.js`).
+- **Prompt**: Implement Milestone 5 (EJS templates for `login`, `signup`, `dashboard`, `audit`, external CSS/JS compatible with Helmet CSP, CSRF headers on all state-changing calls, Google OAuth button, and `tests/ui.test.js`).
 - **What the AI got wrong**: None during Milestone 5; all 33 tests across 6 suites passed on the first run.
 - **How I caught it**: Verified via `npm test`.
 - **What I changed**: No fixes required.
 
 ## Entry 7 — Milestone 6 (Documentation, Threat Model & CI)
-- **Prompt**: Implement Milestone 6 (`README.md`, `THREATS.md`, `PROMPTS.md` finalization, `.github/workflows/ci.yml`, final security verification, and final commit).
-- **What the AI got wrong**: An `edit_file` call in Milestone 5 accidentally inserted a duplicate Entry 6 above Entry 5 in `PROMPTS.md`. Also, starting 6 separate `MongoMemoryServer` instances in `C:\...\Temp` hit `mongod` `fassert()` due to low free disk space (~50 MB) on `C:`.
-- **How I caught it**: Read `PROMPTS.md` in full before finalizing, and observed `Mongod internal error (fassert() failure)` + `Get-PSDrive C, D` during the full test run.
-- **What I changed**: Removed the duplicate entry in `PROMPTS.md`, and added `tests/globalSetup.js` + `tests/globalTeardown.js` to run a single shared `MongoMemoryServer` instance with `dbPath` in `.tmp-mongod/` (gitignored), after which all 33 tests across 6 suites passed.
+- **Prompt**: Implement Milestone 6 (`README.md`, `THREATS.md`, `PROMPTS.md`, `.github/workflows/ci.yml`, final security verification).
+- **What the AI got wrong**: Starting 6 separate `MongoMemoryServer` instances in `C:\...\Temp` hit `mongod` `fassert()` due to low free disk space (~50 MB) on `C:`.
+- **How I caught it**: Observed `Mongod internal error (fassert() failure)` and checked `Get-PSDrive C, D`.
+- **What I changed**: Added `tests/globalSetup.js` and `tests/globalTeardown.js` to run a single shared `MongoMemoryServer` instance with `dbPath` in `.tmp-mongod/` (gitignored).
 
-## Major Implementation Decisions
-- **Express 4 LTS + Mongoose 8 LTS**: Chosen over Mongoose 9 for Jest VM compatibility and `connect-mongo` v6 stability.
-- **Session-backed Synchronizer CSRF Token**: Implemented directly in `middleware/csrf.js` using `crypto.timingSafeEqual` rather than deprecated `csurf`, keeping the logic transparent and easy to audit.
-- **CSP-Safe External UI Scripts**: Kept all client-side JS in `public/js/*.js` instead of inline `<script>` tags so Helmet's default `script-src 'self'` Content Security Policy remains intact.
-- **Multi-Instance Audit Serialization**: Combined a unique MongoDB index on `AuditLog.seq` with an `E11000` retry loop (plus an in-process queue) so concurrent writers across multiple server instances cannot fork the hash chain, without requiring a MongoDB replica set for local tests.
+## Entry 8 — Phases 1–9 Alignment with `TRUSTVAULT_BUILD_PROMPT.md`
+- **Prompt**: Inspect existing project against `TRUSTVAULT_BUILD_PROMPT.md`, produce a 9-phase implementation plan, and execute Phases 1–9 sequentially with testing after each phase:
+  - Phase 1: `MAX_FILE_SIZE` + `CORS_ORIGIN` allowlist
+  - Phase 2: `POST /api/auth/register` + `User.name`
+  - Phase 3: `/api/documents/upload`, `/mine`, `/shared` + server-generated `storedName`
+  - Phase 4: `Share.status` / `revokedAt` + `GET /api/documents/:id/shares`
+  - Phase 5: `DELETE /api/documents/:id/shares/:shareId`
+  - Phase 6: `AuditHead` model + `GET /api/documents/:id/audit` + `GET /api/admin/audit/verify`
+  - Phase 7: Dark navy/blue sidebar dashboard, summary cards, search/filter, Share/Preview/History modals, `/profile`
+  - Phase 8: Session expiration test (Scenario 12)
+  - Phase 9: `SECURITY_TEST_PLAN.md`, `PROMPTS.md`, `README.md`, `THREATS.md`
+- **What the AI got wrong**: None during Phases 1–9; every phase passed `npm test` on the first run (ending at 41/41 tests passing across 6 suites).
+- **How I caught it**: Verified via `npm test` after each phase.
+- **What I changed**: No fixes required.

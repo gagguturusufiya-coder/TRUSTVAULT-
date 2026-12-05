@@ -10,7 +10,7 @@ TrustVault is a security-focused document-sharing web application built with Nod
 - **Private-by-Default Document Storage**: Files uploaded via Multer `memoryStorage` (10 MB max) with extension + MIME-type allowlist validation and stored in MongoDB GridFS (`uploads` bucket).
 - **Granular Sharing & Immediate Revocation**: Owners share one document per target user (`view` or `download` level, enforced by a unique compound index `{ documentId, userId }`). Revocation deletes the `Share` record and takes effect immediately on the next request.
 - **Centralized Policy Gate (`authorize`)**: Every `/view`, `/download`, `/share`, `/revoke`, and `/delete` route calls `services/policy.js` (`authorize(user, doc, action)`). Unshared documents return `404` so document existence is not leaked.
-- **Tamper-Evident Audit Trail**: Append-only `auditlogs` collection with Mongoose mutation-blocking hooks, multi-instance concurrency-safe `seq` + `E11000` retry, SHA-256 hash chaining (`GENESIS` -> `prevHash` -> `hash`), owner-scoped audit viewing, and admin-only chain verification (`GET /api/audit/verify`).
+- **Tamper-Evident Audit Trail**: Append-only `auditlogs` collection with Mongoose mutation-blocking hooks, protected `AuditHead` (`auditheads`) chain head, multi-instance concurrency-safe `seq` + `E11000` retry, SHA-256 hash chaining (`GENESIS` -> `prevHash` -> `hash`), owner-scoped audit viewing, and admin-only chain verification (`GET /api/admin/audit/verify` and `GET /api/audit/verify`).
 - **Hardening**: Helmet security headers (strict `script-src 'self'` CSP), session-backed synchronizer-token CSRF protection, `express-mongo-sanitize` NoSQL injection filtering, rate limiting on auth and API routes, and sanitized error responses with no stack traces.
 
 ---
@@ -98,7 +98,8 @@ trustvault/
 | `GOOGLE_CLIENT_ID` | Optional | Google OAuth 2.0 Client ID |
 | `GOOGLE_CLIENT_SECRET` | Optional | Google OAuth 2.0 Client Secret |
 | `GOOGLE_CALLBACK_URL` | If Google OAuth set | e.g. `http://localhost:3000/api/auth/google/callback` |
-| `MAX_UPLOAD_BYTES` | No (default `10485760`) | Max upload size in bytes (capped at 10 MB) |
+| `MAX_FILE_SIZE` / `MAX_UPLOAD_BYTES` | No (default `10485760`) | Max upload size in bytes (capped at 10 MB) |
+| `CORS_ORIGIN` | Optional | Comma-separated allowed origins for production CORS (with `credentials: true`) |
 
 ---
 
@@ -132,13 +133,22 @@ Tests run against `mongodb-memory-server` (no external MongoDB required):
 npm test
 ```
 
-Test suites:
-- `tests/health.test.js` — Environment validation, `/health`, GridFS initialization, safe 404s
-- `tests/auth.test.js` — Bcrypt hashing, signup/login/logout, session regeneration, Google OAuth, NoSQL sanitization, rate limiting
-- `tests/gates.test.js` — Security gates G1–G4 (authorization, immediate revocation, view vs download, owner-only controls)
+Test suites (41 tests total; see [SECURITY_TEST_PLAN.md](SECURITY_TEST_PLAN.md) for scenario mapping):
+- `tests/health.test.js` — Environment validation (`MAX_FILE_SIZE`, `CORS_ORIGIN`), `/health`, GridFS initialization, safe 404s
+- `tests/auth.test.js` — Bcrypt hashing, `/register` & `/signup`, login/logout, session regeneration, session expiration, Google OAuth, NoSQL sanitization, rate limiting
+- `tests/gates.test.js` — Security gates G1–G4, `/api/documents/*`, active/revoked `Share` status, immediate revocation
 - `tests/hardening.test.js` — Upload size/extension/MIME validation, filename sanitization, CSRF checks
-- `tests/audit.test.js` — Hash chain, append-only hooks, tamper detection, concurrency/E11000 retries, audit scoping
-- `tests/ui.test.js` — EJS views, CSRF meta tags, OAuth button, auth redirects, admin verify button
+- `tests/audit.test.js` — Hash chain, `AuditHead` tail-truncation detection, append-only hooks, tamper detection, concurrency/E11000 retries, `/api/documents/:id/audit`, `/api/admin/audit/verify`
+- `tests/ui.test.js` — EJS views, sidebar navigation, summary cards, search/filter, modals, `/profile`, admin verify button
+
+---
+
+## API Endpoints
+
+- **Auth**: `POST /api/auth/register`, `POST /api/auth/signup`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`, `GET /api/auth/csrf`, `GET /api/auth/google`, `GET /api/auth/google/callback`
+- **Documents & Sharing**: `POST /api/documents/upload` (and `POST /api/docs`), `GET /api/documents/mine`, `GET /api/documents/shared` (and `GET /api/docs`), `GET /api/documents/:id/view`, `GET /api/documents/:id/download`, `DELETE /api/documents/:id`, `POST /api/documents/:id/share`, `GET /api/documents/:id/shares`, `DELETE /api/documents/:id/shares/:shareId` (and `DELETE /api/docs/:id/share/:userId`)
+- **Audit**: `GET /api/documents/:id/audit`, `GET /api/audit`, `GET /api/admin/audit/verify` (and `GET /api/audit/verify`)
+- **Pages**: `/login`, `/signup`, `/dashboard`, `/audit`, `/profile`
 
 ---
 
