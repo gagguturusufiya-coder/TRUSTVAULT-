@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="csrf-token" content="<%= csrfToken %>" />
+  <title>Profile — TrustVault</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <%- include('partials/sidebar', { currentUser, activePage: 'profile' }) %>
+
+    <main class="main-content">
+      <div class="page-header">
+        <h1>Account Profile</h1>
+      </div>
+
+      <section class="card">
+        <div class="card-header">
+          <h2 class="card-title">Identity &amp; Session Details</h2>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <tbody>
+              <tr>
+                <th>Display Name</th>
+                <td><%= currentUser.name || currentUser.username %></td>
+              </tr>
+              <tr>
+                <th>Username</th>
+                <td class="mono"><%= currentUser.username %></td>
+              </tr>
+              <tr>
+                <th>Email</th>
+                <td><%= currentUser.email %></td>
+              </tr>
+              <tr>
+                <th>Role</th>
+                <td><span class="badge badge-view"><%= currentUser.role %></span></td>
+              </tr>
+              <tr>
+                <th>Auth Provider</th>
+                <td class="mono"><%= currentUser.authProvider || 'local' %></td>
+              </tr>
+              <tr>
+                <th>Created</th>
+                <td><%= new Date(currentUser.createdAt).toLocaleString() %></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/js/nav.js"></script>
+</body>
+</html>

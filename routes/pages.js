@@ -88,11 +88,21 @@ function createPagesRouter() {
           permission: s.permission,
         }));
 
+      const recentActivities = await AuditLog.countDocuments({
+        $or: [{ actor: req.user._id }, { documentId: { $in: ownedIds } }],
+      });
+
       return res.render('dashboard', {
         currentUser: req.user,
         csrfToken: req.session.csrfToken,
         ownedDocs,
         sharedDocs,
+        stats: {
+          totalDocuments: ownedDocs.length,
+          sharedDocuments: docShares.length,
+          receivedDocuments: sharedDocs.length,
+          recentActivities,
+        },
       });
     } catch (err) {
       return next(err);
@@ -134,6 +144,13 @@ function createPagesRouter() {
     } catch (err) {
       return next(err);
     }
+  });
+
+  router.get('/profile', requireAuth, (req, res) => {
+    return res.render('profile', {
+      currentUser: req.user,
+      csrfToken: req.session.csrfToken,
+    });
   });
 
   return router;

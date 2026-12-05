@@ -8,152 +8,254 @@
   <link rel="stylesheet" href="/css/styles.css" />
 </head>
 <body>
-  <nav class="navbar">
-    <div class="brand">
-      <span>TrustVault</span>
-      <span class="brand-badge"><%= currentUser.role === 'admin' ? 'Admin' : 'Vault' %></span>
-    </div>
-    <div class="nav-links">
-      <a href="/dashboard" class="nav-link active">Documents</a>
-      <a href="/audit" class="nav-link">Audit Logs</a>
-      <span class="user-pill"><%= currentUser.username %> (<%= currentUser.email %>)</span>
-      <button type="button" id="logout-btn" class="btn btn-secondary btn-sm">Logout</button>
-    </div>
-  </nav>
+  <div class="app-shell">
+    <%- include('partials/sidebar', { currentUser, activePage: 'dashboard' }) %>
 
-  <main class="container">
-    <div id="dash-error" class="alert alert-error"></div>
-    <div id="dash-success" class="alert alert-success"></div>
-
-    <!-- Upload Documents -->
-    <section class="card">
-      <div class="card-header">
-        <h2 class="card-title">Upload Document</h2>
-        <span class="subtitle" style="margin:0;">Max 10 MB • PDF, Office, TXT, PNG, JPG</span>
+    <main class="main-content">
+      <div class="page-header">
+        <h1>Document Vault Dashboard</h1>
       </div>
-      <form id="upload-form" class="inline-form">
-        <input type="file" id="file-input" name="file" accept=".pdf,.doc,.docx,.txt,.xls,.xlsx,.ppt,.pptx,.png,.jpg,.jpeg" required style="flex:1; min-width:220px;" />
-        <button type="submit" id="upload-submit" class="btn btn-primary">Upload Private File</button>
-      </form>
-    </section>
 
-    <!-- My Documents -->
-    <section class="card">
-      <div class="card-header">
-        <h2 class="card-title">My Documents (<%= ownedDocs.length %>)</h2>
+      <!-- Summary Stat Cards -->
+      <section class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-label">Total Documents</div>
+          <div class="stat-value"><%= stats.totalDocuments %></div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Shared Documents</div>
+          <div class="stat-value"><%= stats.sharedDocuments %></div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Received Documents</div>
+          <div class="stat-value"><%= stats.receivedDocuments %></div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Recent Activities</div>
+          <div class="stat-value"><%= stats.recentActivities %></div>
+        </div>
+      </section>
+
+      <div id="dash-error" class="alert alert-error"></div>
+      <div id="dash-success" class="alert alert-success"></div>
+
+      <!-- Upload Documents -->
+      <section class="card">
+        <div class="card-header">
+          <h2 class="card-title">Upload Document</h2>
+          <span class="subtitle" style="margin:0;">Private by default • Max 10 MB • PDF, Office, TXT, PNG, JPG</span>
+        </div>
+        <form id="upload-form" class="inline-form">
+          <input type="file" id="file-input" name="file" accept=".pdf,.doc,.docx,.txt,.xls,.xlsx,.ppt,.pptx,.png,.jpg,.jpeg" required style="flex:1; min-width:220px;" />
+          <button type="submit" id="upload-submit" class="btn btn-primary">Upload Private File</button>
+        </form>
+      </section>
+
+      <!-- Search & Filter -->
+      <div class="filter-bar">
+        <input type="search" id="doc-search" placeholder="Search documents by name..." aria-label="Search documents" />
+        <select id="doc-type-filter" aria-label="Filter by file type">
+          <option value="">All File Types</option>
+          <option value="application/pdf">PDF</option>
+          <option value="image/">Images (PNG/JPG)</option>
+          <option value="text/plain">Text (TXT)</option>
+          <option value="word">Word (DOC/DOCX)</option>
+          <option value="sheet">Excel (XLS/XLSX)</option>
+          <option value="presentation">PowerPoint (PPT/PPTX)</option>
+        </select>
       </div>
-      <% if (ownedDocs.length === 0) { %>
-        <div class="empty-state">You haven't uploaded any documents yet.</div>
-      <% } else { %>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Type &amp; Size</th>
-                <th>Uploaded</th>
-                <th>Shared With</th>
-                <th>Share / Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              <% ownedDocs.forEach(function(doc) { %>
+
+      <!-- My Documents -->
+      <section id="my-documents" class="card">
+        <div class="card-header">
+          <h2 class="card-title">My Documents (<%= ownedDocs.length %>)</h2>
+        </div>
+        <% if (ownedDocs.length === 0) { %>
+          <div class="empty-state">You haven't uploaded any documents yet.</div>
+        <% } else { %>
+          <div class="table-wrap">
+            <table>
+              <thead>
                 <tr>
-                  <td><strong><%= doc.originalName %></strong></td>
-                  <td class="mono"><%= doc.mimeType %><br /><%= Math.ceil(doc.size / 1024) %> KB</td>
-                  <td><%= new Date(doc.createdAt).toLocaleDateString() %></td>
-                  <td>
-                    <% if (!doc.shares || doc.shares.length === 0) { %>
-                      <span class="subtitle" style="margin:0;">Private</span>
-                    <% } else { %>
-                      <% doc.shares.forEach(function(s) { %>
-                        <span class="share-chip">
-                          <span><%= s.user.username %> (<%= s.permission %>)</span>
-                          <button
-                            type="button"
-                            class="share-revoke-btn"
-                            title="Revoke access"
-                            data-doc-id="<%= doc._id %>"
-                            data-user-id="<%= s.user._id %>"
-                            data-user-label="<%= s.user.username %>"
-                          >&times;</button>
-                        </span>
-                      <% }); %>
-                    <% } %>
-                  </td>
-                  <td>
-                    <div class="actions-cell" style="margin-bottom:0.45rem;">
-                      <a href="/api/docs/<%= doc._id %>/view" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">View</a>
-                      <a href="/api/docs/<%= doc._id %>/download" class="btn btn-secondary btn-sm">Download</a>
+                  <th>Name</th>
+                  <th>Type &amp; Size</th>
+                  <th>Uploaded</th>
+                  <th>Shared With</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                <% ownedDocs.forEach(function(doc) { %>
+                  <tr class="doc-row" data-name="<%= doc.originalName.toLowerCase() %>" data-mime="<%= doc.mimeType.toLowerCase() %>">
+                    <td><strong><%= doc.originalName %></strong></td>
+                    <td class="mono"><%= doc.mimeType %><br /><%= Math.ceil(doc.size / 1024) %> KB</td>
+                    <td><%= new Date(doc.createdAt).toLocaleDateString() %></td>
+                    <td>
+                      <% if (!doc.shares || doc.shares.length === 0) { %>
+                        <span class="subtitle" style="margin:0;">Private</span>
+                      <% } else { %>
+                        <% doc.shares.forEach(function(s) { %>
+                          <span class="share-chip">
+                            <span><%= s.user.username %> (<%= s.permission %>)</span>
+                            <button
+                              type="button"
+                              class="share-revoke-btn"
+                              title="Revoke access"
+                              data-doc-id="<%= doc._id %>"
+                              data-user-id="<%= s.user._id %>"
+                              data-user-label="<%= s.user.username %>"
+                            >&times;</button>
+                          </span>
+                        <% }); %>
+                      <% } %>
+                    </td>
+                    <td>
+                      <div class="actions-cell">
+                        <button
+                          type="button"
+                          class="btn btn-secondary btn-sm preview-doc-btn"
+                          data-doc-id="<%= doc._id %>"
+                          data-doc-name="<%= doc.originalName %>"
+                          data-doc-mime="<%= doc.mimeType %>"
+                        >View</button>
+                        <a href="/api/documents/<%= doc._id %>/download" class="btn btn-secondary btn-sm">Download</a>
+                        <button
+                          type="button"
+                          class="btn btn-primary btn-sm open-share-btn"
+                          data-doc-id="<%= doc._id %>"
+                          data-doc-name="<%= doc.originalName %>"
+                        >Share</button>
+                        <button
+                          type="button"
+                          class="btn btn-secondary btn-sm open-history-btn"
+                          data-doc-id="<%= doc._id %>"
+                          data-doc-name="<%= doc.originalName %>"
+                        >History</button>
+                        <button
+                          type="button"
+                          class="btn btn-danger btn-sm delete-doc-btn"
+                          data-doc-id="<%= doc._id %>"
+                          data-doc-name="<%= doc.originalName %>"
+                        >Delete</button>
+                      </div>
+                    </td>
+                  </tr>
+                <% }); %>
+              </tbody>
+            </table>
+          </div>
+        <% } %>
+      </section>
+
+      <!-- Shared With Me -->
+      <section id="shared-with-me" class="card">
+        <div class="card-header">
+          <h2 class="card-title">Shared With Me (<%= sharedDocs.length %>)</h2>
+        </div>
+        <% if (sharedDocs.length === 0) { %>
+          <div class="empty-state">No documents have been shared with you.</div>
+        <% } else { %>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Type &amp; Size</th>
+                  <th>Uploaded</th>
+                  <th>Permission</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                <% sharedDocs.forEach(function(doc) { %>
+                  <tr class="doc-row" data-name="<%= doc.originalName.toLowerCase() %>" data-mime="<%= doc.mimeType.toLowerCase() %>">
+                    <td><strong><%= doc.originalName %></strong></td>
+                    <td class="mono"><%= doc.mimeType %><br /><%= Math.ceil(doc.size / 1024) %> KB</td>
+                    <td><%= new Date(doc.createdAt).toLocaleDateString() %></td>
+                    <td>
+                      <span class="badge <%= doc.permission === 'download' ? 'badge-download' : 'badge-view' %>">
+                        <%= doc.permission === 'download' ? 'Download' : 'View Only' %>
+                      </span>
+                    </td>
+                    <td class="actions-cell">
                       <button
                         type="button"
-                        class="btn btn-danger btn-sm delete-doc-btn"
+                        class="btn btn-secondary btn-sm preview-doc-btn"
                         data-doc-id="<%= doc._id %>"
                         data-doc-name="<%= doc.originalName %>"
-                      >Delete</button>
-                    </div>
-                    <form class="inline-form share-form" data-doc-id="<%= doc._id %>">
-                      <input type="text" name="identifier" placeholder="Email or username" required />
-                      <select name="permission">
-                        <option value="view">View</option>
-                        <option value="download">Download</option>
-                      </select>
-                      <button type="submit" class="btn btn-primary btn-sm">Share</button>
-                    </form>
-                  </td>
-                </tr>
-              <% }); %>
-            </tbody>
-          </table>
-        </div>
-      <% } %>
-    </section>
+                        data-doc-mime="<%= doc.mimeType %>"
+                      >View</button>
+                      <% if (doc.permission === 'download') { %>
+                        <a href="/api/documents/<%= doc._id %>/download" class="btn btn-primary btn-sm">Download</a>
+                      <% } %>
+                    </td>
+                  </tr>
+                <% }); %>
+              </tbody>
+            </table>
+          </div>
+        <% } %>
+      </section>
+    </main>
+  </div>
 
-    <!-- Shared With Me -->
-    <section class="card">
-      <div class="card-header">
-        <h2 class="card-title">Shared With Me (<%= sharedDocs.length %>)</h2>
+  <!-- Share Modal -->
+  <div id="share-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="share-modal-title">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="share-modal-title">Share Document</h3>
+        <button type="button" class="modal-close" data-close-modal="share-modal">&times;</button>
       </div>
-      <% if (sharedDocs.length === 0) { %>
-        <div class="empty-state">No documents have been shared with you.</div>
-      <% } else { %>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Type &amp; Size</th>
-                <th>Uploaded</th>
-                <th>Permission</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              <% sharedDocs.forEach(function(doc) { %>
-                <tr>
-                  <td><strong><%= doc.originalName %></strong></td>
-                  <td class="mono"><%= doc.mimeType %><br /><%= Math.ceil(doc.size / 1024) %> KB</td>
-                  <td><%= new Date(doc.createdAt).toLocaleDateString() %></td>
-                  <td>
-                    <span class="badge <%= doc.permission === 'download' ? 'badge-download' : 'badge-view' %>">
-                      <%= doc.permission === 'download' ? 'Download' : 'View Only' %>
-                    </span>
-                  </td>
-                  <td class="actions-cell">
-                    <a href="/api/docs/<%= doc._id %>/view" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">View</a>
-                    <% if (doc.permission === 'download') { %>
-                      <a href="/api/docs/<%= doc._id %>/download" class="btn btn-primary btn-sm">Download</a>
-                    <% } %>
-                  </td>
-                </tr>
-              <% }); %>
-            </tbody>
-          </table>
+      <p id="share-modal-doc-name" class="subtitle"></p>
+      <div id="share-modal-error" class="alert alert-error"></div>
+      <form id="share-modal-form">
+        <input type="hidden" id="share-doc-id" />
+        <div class="form-group">
+          <label for="share-identifier">Recipient Email or Username</label>
+          <input type="text" id="share-identifier" required placeholder="colleague@example.com" />
         </div>
-      <% } %>
-    </section>
-  </main>
+        <div class="form-group">
+          <label for="share-permission">Permission Level</label>
+          <select id="share-permission">
+            <option value="view">VIEW (View only, download blocked)</option>
+            <option value="download">DOWNLOAD (View and download)</option>
+          </select>
+        </div>
+        <div class="actions-cell" style="justify-content:flex-end;">
+          <button type="button" class="btn btn-secondary" data-close-modal="share-modal">Cancel</button>
+          <button type="submit" id="share-submit-btn" class="btn btn-primary">Grant Access</button>
+        </div>
+      </form>
+    </div>
+  </div>
 
+  <!-- Document Preview Modal -->
+  <div id="preview-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="preview-modal-title">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <h3 id="preview-modal-title">Document Preview</h3>
+        <button type="button" class="modal-close" data-close-modal="preview-modal">&times;</button>
+      </div>
+      <div id="preview-body"></div>
+      <div class="actions-cell" style="justify-content:flex-end; margin-top:1rem;">
+        <a id="preview-new-tab" href="#" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">Open in New Tab</a>
+        <button type="button" class="btn btn-primary btn-sm" data-close-modal="preview-modal">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Document Audit History Modal -->
+  <div id="history-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="history-modal-title">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <h3 id="history-modal-title">Document Audit History</h3>
+        <button type="button" class="modal-close" data-close-modal="history-modal">&times;</button>
+      </div>
+      <div id="history-body" class="table-wrap">Loading...</div>
+    </div>
+  </div>
+
+  <script src="/js/nav.js"></script>
   <script src="/js/dashboard.js"></script>
 </body>
 </html>

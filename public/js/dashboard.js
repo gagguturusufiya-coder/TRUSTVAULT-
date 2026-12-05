@@ -17,23 +17,41 @@
     }
   }
 
-  // Logout button
-  const logoutBtn = document.getElementById('logout-btn');
-  if (logoutBtn) {
-    logoutBtn.addEventListener('click', async () => {
-      logoutBtn.disabled = true;
-      try {
-        await fetch('/api/auth/logout', {
-          method: 'POST',
-          headers: { 'x-csrf-token': getCsrfToken() },
-        });
-      } finally {
-        window.location.href = '/login';
-      }
-    });
+  function openModal(id) {
+    const el = document.getElementById(id);
+    if (el) el.classList.add('open');
   }
 
-  // Upload form (client-side size check + server-side validation)
+  function closeModal(id) {
+    const el = document.getElementById(id);
+    if (el) el.classList.remove('open');
+  }
+
+  document.querySelectorAll('[data-close-modal]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      closeModal(btn.getAttribute('data-close-modal'));
+    });
+  });
+
+  // Search & file-type filter
+  const searchInput = document.getElementById('doc-search');
+  const typeFilter = document.getElementById('doc-type-filter');
+  function applyFilters() {
+    const query = (searchInput ? searchInput.value : '').trim().toLowerCase();
+    const typeVal = (typeFilter ? typeFilter.value : '').toLowerCase();
+
+    document.querySelectorAll('.doc-row').forEach((row) => {
+      const name = row.getAttribute('data-name') || '';
+      const mime = row.getAttribute('data-mime') || '';
+      const matchesName = !query || name.includes(query);
+      const matchesType = !typeVal || mime.includes(typeVal);
+      row.style.display = matchesName && matchesType ? '' : 'none';
+    });
+  }
+  if (searchInput) searchInput.addEventListener('input', applyFilters);
+  if (typeFilter) typeFilter.addEventListener('change', applyFilters);
+
+  // Upload form
   const uploadForm = document.getElementById('upload-form');
   if (uploadForm) {
     uploadForm.addEventListener('submit', async (e) => {
@@ -58,7 +76,7 @@
         const formData = new FormData();
         formData.append('file', file);
 
-        const res = await fetch('/api/docs', {
+        const res = await fetch('/api/documents/upload', {
           method: 'POST',
           headers: { 'x-csrf-token': getCsrfToken() },
           body: formData,
@@ -81,20 +99,35 @@
     });
   }
 
-  // Share forms
-  document.querySelectorAll('.share-form').forEach((form) => {
-    form.addEventListener('submit', async (e) => {
+  // Share Modal
+  document.querySelectorAll('.open-share-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.getElementById('share-doc-id').value = btn.getAttribute('data-doc-id');
+      document.getElementById('share-modal-doc-name').textContent =
+        'Document: ' + (btn.getAttribute('data-doc-name') || '');
+      document.getElementById('share-modal-error').classList.remove('show');
+      document.getElementById('share-identifier').value = '';
+      openModal('share-modal');
+    });
+  });
+
+  const shareModalForm = document.getElementById('share-modal-form');
+  if (shareModalForm) {
+    shareModalForm.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const docId = form.getAttribute('data-doc-id');
-      const identifier = form.querySelector('input[name="identifier"]').value.trim();
-      const permission = form.querySelector('select[name="permission"]').value;
-      const btn = form.querySelector('button[type="submit"]');
+      const docId = document.getElementById('share-doc-id').value;
+      const identifier = document.getElementById('share-identifier').value.trim();
+      const permission = document.getElementById('share-permission').value;
+      const submitBtn = document.getElementById('share-submit-btn');
+      const errBox = document.getElementById('share-modal-error');
 
       if (!identifier) return;
-      btn.disabled = true;
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Sharing...';
+      errBox.classList.remove('show');
 
       try {
-        const res = await fetch(`/api/docs/${docId}/share`, {
+        const res = await fetch(`/api/documents/${docId}/share`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -105,15 +138,114 @@
 
         const data = await res.json();
         if (!res.ok) {
-          showStatus('error', data.error || 'Failed to share document');
-          btn.disabled = false;
+          errBox.textContent = data.error || 'Failed to share document';
+          errBox.classList.add('show');
+          submitBtn.disabled = false;
+          submitBtn.textContent = 'Grant Access';
           return;
         }
 
         window.location.reload();
       } catch (err) {
-        showStatus('error', 'Network error while sharing.');
-        btn.disabled = false;
+        errBox.textContent = 'Network error while sharing.';
+        errBox.classList.add('show');
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Grant Access';
+      }
+    });
+  }
+
+  // Document Preview Modal
+  document.querySelectorAll('.preview-doc-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const docId = btn.getAttribute('data-doc-id');
+      const docName = btn.getAttribute('data-doc-name') || 'Document';
+      const mime = (btn.getAttribute('data-doc-mime') || '').toLowerCase();
+      const viewUrl = `/api/documents/${docId}/view`;
+
+      document.getElementById('preview-modal-title').textContent = docName;
+      document.getElementById('preview-new-tab').setAttribute('href', viewUrl);
+
+      const body = document.getElementById('preview-body');
+      body.textContent = '';
+
+      if (mime.startsWith('image/')) {
+        const img = document.createElement('img');
+        img.src = viewUrl;
+        img.alt = docName;
+        img.style.maxWidth = '100%';
+        img.style.maxHeight = '460px';
+        img.style.display = 'block';
+        img.style.margin = '0 auto';
+        body.appendChild(img);
+      } else if (mime === 'application/pdf' || mime === 'text/plain') {
+        const frame = document.createElement('iframe');
+        frame.src = viewUrl;
+        frame.className = 'preview-frame';
+        frame.title = docName;
+        body.appendChild(frame);
+      } else {
+        const msg = document.createElement('p');
+        msg.className = 'subtitle';
+        msg.textContent =
+          'Inline preview is supported for PDF, TXT, PNG, and JPG files. Click "Open in New Tab" to view this file.';
+        body.appendChild(msg);
+      }
+
+      openModal('preview-modal');
+    });
+  });
+
+  // Per-document Audit History Modal
+  document.querySelectorAll('.open-history-btn').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const docId = btn.getAttribute('data-doc-id');
+      const docName = btn.getAttribute('data-doc-name') || 'Document';
+      const body = document.getElementById('history-body');
+      document.getElementById('history-modal-title').textContent = `Audit History — ${docName}`;
+      body.textContent = 'Loading audit events...';
+      openModal('history-modal');
+
+      try {
+        const res = await fetch(`/api/documents/${docId}/audit`);
+        const data = await res.json();
+        if (!res.ok) {
+          body.textContent = data.error || 'Failed to load audit history.';
+          return;
+        }
+        if (!data.logs || data.logs.length === 0) {
+          body.textContent = 'No audit events recorded for this document.';
+          return;
+        }
+
+        const table = document.createElement('table');
+        const thead = document.createElement('thead');
+        thead.innerHTML =
+          '<tr><th>Seq</th><th>Action</th><th>Actor</th><th>Timestamp (UTC)</th><th>IP</th></tr>';
+        table.appendChild(thead);
+
+        const tbody = document.createElement('tbody');
+        data.logs.forEach((log) => {
+          const tr = document.createElement('tr');
+          const cells = [
+            `#${log.seq}`,
+            log.action,
+            log.actor ? log.actor.username : 'anonymous',
+            new Date(log.timestamp).toISOString(),
+            log.ip,
+          ];
+          cells.forEach((text) => {
+            const td = document.createElement('td');
+            td.textContent = text;
+            tr.appendChild(td);
+          });
+          tbody.appendChild(tr);
+        });
+        table.appendChild(tbody);
+        body.textContent = '';
+        body.appendChild(table);
+      } catch (err) {
+        body.textContent = 'Network error loading audit history.';
       }
     });
   });
@@ -131,7 +263,7 @@
 
       btn.disabled = true;
       try {
-        const res = await fetch(`/api/docs/${docId}/share/${userId}`, {
+        const res = await fetch(`/api/documents/${docId}/shares/${userId}`, {
           method: 'DELETE',
           headers: { 'x-csrf-token': getCsrfToken() },
         });
@@ -163,7 +295,7 @@
 
       btn.disabled = true;
       try {
-        const res = await fetch(`/api/docs/${docId}`, {
+        const res = await fetch(`/api/documents/${docId}`, {
           method: 'DELETE',
           headers: { 'x-csrf-token': getCsrfToken() },
         });

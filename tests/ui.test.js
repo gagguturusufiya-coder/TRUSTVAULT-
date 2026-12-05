@@ -118,4 +118,27 @@ describe('Milestone 5: Minimal EJS UI Pages', () => {
     expect(adminAudit.status).toBe(200);
     expect(adminAudit.text).toContain('Verify Audit Chain');
   });
+
+  test('Phase 7: Dashboard renders sidebar, stat cards, search/filter, modals, and /profile', async () => {
+    const app = createApp();
+    expect((await request(app).get('/profile')).status).toBe(302);
+
+    const alice = await signupAndGetAgent(app, { username: 'alice', email: 'alice@example.com' });
+    const dashRes = await alice.agent.get('/dashboard');
+    expect(dashRes.status).toBe(200);
+    expect(dashRes.text).toContain('Total Documents');
+    expect(dashRes.text).toContain('Shared Documents');
+    expect(dashRes.text).toContain('Received Documents');
+    expect(dashRes.text).toContain('Recent Activities');
+    expect(dashRes.text).toContain('id="doc-search"');
+    expect(dashRes.text).toContain('id="share-modal"');
+    expect(dashRes.text).toContain('id="preview-modal"');
+    expect(dashRes.text).toContain('id="history-modal"');
+    expect(dashRes.text).toContain('href="/profile"');
+
+    const profileRes = await alice.agent.get('/profile');
+    expect(profileRes.status).toBe(200);
+    expect(profileRes.text).toContain('alice@example.com');
+    expect(profileRes.text).toContain('Account Profile');
+  });
 });

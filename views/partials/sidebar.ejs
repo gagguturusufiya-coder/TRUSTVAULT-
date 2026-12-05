@@ -1,0 +1,20 @@
+<aside class="sidebar">
+  <div class="sidebar-brand">
+    <span>TrustVault</span>
+    <span class="brand-badge"><%= currentUser.role === 'admin' ? 'Admin' : 'Vault' %></span>
+  </div>
+  <nav class="sidebar-nav">
+    <a href="/dashboard" class="sidebar-link <%= activePage === 'dashboard' ? 'active' : '' %>">Dashboard</a>
+    <a href="/dashboard#my-documents" class="sidebar-link">My Documents</a>
+    <a href="/dashboard#shared-with-me" class="sidebar-link">Shared With Me</a>
+    <a href="/audit" class="sidebar-link <%= activePage === 'audit' ? 'active' : '' %>">Audit Logs</a>
+    <a href="/profile" class="sidebar-link <%= activePage === 'profile' ? 'active' : '' %>">Profile</a>
+  </nav>
+  <div class="sidebar-footer">
+    <div class="sidebar-user">
+      <strong><%= currentUser.name || currentUser.username %></strong><br />
+      <span><%= currentUser.email %></span>
+    </div>
+    <button type="button" id="logout-btn" class="btn btn-secondary btn-sm btn-full">Logout</button>
+  </div>
+</aside>
