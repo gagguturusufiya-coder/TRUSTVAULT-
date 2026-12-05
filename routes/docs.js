@@ -304,13 +304,10 @@ function createDocsRouter() {
     }
   });
 
-  // Immediately revoke a user's share for a document.
-  router.delete('/:id/share/:userId', requireAuth, csrfProtection, async (req, res, next) => {
+  // Immediately revoke a user's share for a document (marks status='revoked' + revokedAt).
+  async function handleRevoke(req, res, next, targetId, matchByShareId) {
     try {
-      if (
-        !mongoose.isValidObjectId(req.params.id) ||
-        !mongoose.isValidObjectId(req.params.userId)
-      ) {
+      if (!mongoose.isValidObjectId(req.params.id) || !mongoose.isValidObjectId(targetId)) {
         return res.status(404).json({ error: 'Document not found' });
       }
 
@@ -328,12 +325,26 @@ function createDocsRouter() {
           .json({ error: decision.status === 404 ? 'Document not found' : 'Forbidden' });
       }
 
-      const deleted = await Share.findOneAndDelete({
-        documentId: doc._id,
-        userId: req.params.userId,
-      });
+      const now = new Date();
+      const filter = matchByShareId
+        ? {
+            documentId: doc._id,
+            $or: [{ _id: targetId }, { userId: targetId }],
+            status: { $ne: 'revoked' },
+          }
+        : {
+            documentId: doc._id,
+            userId: targetId,
+            status: { $ne: 'revoked' },
+          };
 
-      if (!deleted) {
+      const revoked = await Share.findOneAndUpdate(
+        filter,
+        { status: 'revoked', revokedAt: now, updatedAt: now },
+        { new: true }
+      );
+
+      if (!revoked) {
         return res.status(404).json({ error: 'Share not found' });
       }
 
@@ -341,7 +352,7 @@ function createDocsRouter() {
         actor: req.user._id,
         action: 'revoke',
         documentId: doc._id,
-        targetUser: req.params.userId,
+        targetUser: revoked.userId,
         ip: getClientIp(req),
       });
 
@@ -349,7 +360,15 @@ function createDocsRouter() {
     } catch (err) {
       return next(err);
     }
-  });
+  }
+
+  router.delete('/:id/share/:userId', requireAuth, csrfProtection, (req, res, next) =>
+    handleRevoke(req, res, next, req.params.userId, false)
+  );
+
+  router.delete('/:id/shares/:shareId', requireAuth, csrfProtection, (req, res, next) =>
+    handleRevoke(req, res, next, req.params.shareId, true)
+  );
 
   // Delete a document, its shares, and its GridFS file (owner or admin only).
   router.delete('/:id', requireAuth, csrfProtection, async (req, res, next) => {

@@ -317,4 +317,50 @@ describe('Milestone 3: Security Gates G1–G4 (Policy, GridFS, Sharing & Revocat
     expect((await bob.agent.get(`/api/documents/${docId}/shares`)).status).toBe(403);
     expect((await carol.agent.get(`/api/documents/${docId}/shares`)).status).toBe(404);
   });
+
+  test('Phase 5: DELETE /api/documents/:id/shares/:shareId marks share revoked and blocks old URLs immediately', async () => {
+    const app = createApp();
+    const alice = await signupAndGetAgent(app, { username: 'alice', email: 'alice@example.com' });
+    const bob = await signupAndGetAgent(app, { username: 'bob', email: 'bob@example.com' });
+
+    const docId = (
+      await alice.agent
+        .post('/api/documents/upload')
+        .set('x-csrf-token', alice.csrf)
+        .attach('file', Buffer.from('revoke by shareId'), {
+          filename: 'revokeme.txt',
+          contentType: 'text/plain',
+        })
+    ).body.document._id;
+
+    const shareRes = await alice.agent
+      .post(`/api/documents/${docId}/share`)
+      .set('x-csrf-token', alice.csrf)
+      .send({ identifier: 'bob@example.com', permission: 'download' });
+    const shareId = shareRes.body.share._id;
+
+    const viewUrl = `/api/documents/${docId}/view`;
+    const downloadUrl = `/api/documents/${docId}/download`;
+    expect((await bob.agent.get(viewUrl)).status).toBe(200);
+    expect((await bob.agent.get(downloadUrl)).status).toBe(200);
+
+    // Revoke by shareId
+    const revokeRes = await alice.agent
+      .delete(`/api/documents/${docId}/shares/${shareId}`)
+      .set('x-csrf-token', alice.csrf);
+    expect(revokeRes.status).toBe(200);
+
+    // Old URLs fail immediately
+    expect((await bob.agent.get(viewUrl)).status).toBe(404);
+    expect((await bob.agent.get(downloadUrl)).status).toBe(404);
+
+    // Share record retains revoked status and revokedAt timestamp
+    const dbShare = await Share.findById(shareId);
+    expect(dbShare.status).toBe('revoked');
+    expect(dbShare.revokedAt).toBeInstanceOf(Date);
+
+    // Excluded from active share lists
+    expect((await bob.agent.get('/api/documents/shared')).body.documents).toHaveLength(0);
+    expect((await alice.agent.get(`/api/documents/${docId}/shares`)).body.shares).toHaveLength(0);
+  });
 });
