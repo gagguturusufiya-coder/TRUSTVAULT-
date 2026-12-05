@@ -6,6 +6,7 @@ const { z } = require('zod');
 const Document = require('../models/Document');
 const Share = require('../models/Share');
 const User = require('../models/User');
+const { AuditLog } = require('../models/AuditLog');
 const { requireAuth } = require('../middleware/auth');
 const { csrfProtection } = require('../middleware/csrf');
 const { createUploadMiddleware, sanitizeFilename } = require('../middleware/upload');
@@ -231,6 +232,33 @@ function createDocsRouter() {
         .sort({ updatedAt: -1 });
 
       return res.json({ shares: shares.map((s) => s.toJSON()) });
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  // Return audit history for a single document (owner or admin only).
+  router.get('/:id/audit', requireAuth, async (req, res, next) => {
+    try {
+      if (!mongoose.isValidObjectId(req.params.id)) {
+        return res.status(404).json({ error: 'Document not found' });
+      }
+
+      const doc = await Document.findById(req.params.id);
+      const decision = await authorize(req.user, doc, 'share');
+      if (!decision.allowed) {
+        return res
+          .status(decision.status)
+          .json({ error: decision.status === 404 ? 'Document not found' : 'Forbidden' });
+      }
+
+      const logs = await AuditLog.find({ documentId: doc._id })
+        .sort({ seq: -1 })
+        .limit(200)
+        .populate('actor', 'name username email')
+        .populate('targetUser', 'name username email');
+
+      return res.json({ logs: logs.map((l) => l.toJSON()) });
     } catch (err) {
       return next(err);
     }

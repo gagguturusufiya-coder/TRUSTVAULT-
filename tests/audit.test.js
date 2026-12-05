@@ -2,6 +2,7 @@ const request = require('supertest');
 const mongoose = require('mongoose');
 const { createApp } = require('../app');
 const { AuditLog } = require('../models/AuditLog');
+const { AuditHead } = require('../models/AuditHead');
 const { seedAdmin } = require('../config/seedAdmin');
 const {
   GENESIS_HASH,
@@ -273,5 +274,57 @@ describe('Milestone 4: Tamper-Evident Audit Trail (G5)', () => {
     expect(adminAudit.status).toBe(200);
     expect(adminAudit.body.logs.length).toBe(3);
     expect(adminAudit.body.logs.some((l) => l.documentId === bobDoc)).toBe(true);
+  });
+
+  test('Phase 6: AuditHead detects tail truncation, /api/documents/:id/audit, and /api/admin/audit/verify', async () => {
+    const app = createApp();
+    await seedAdmin({
+      ADMIN_USERNAME: 'admin',
+      ADMIN_EMAIL: 'admin@example.com',
+      ADMIN_PASSWORD: 'AdminPassword123!',
+    });
+
+    const alice = await signupAndGetAgent(app, { username: 'alice', email: 'alice@example.com' });
+    const bob = await signupAndGetAgent(app, { username: 'bob', email: 'bob@example.com' });
+    const admin = await loginAndGetAgent(app, {
+      email: 'admin@example.com',
+      password: 'AdminPassword123!',
+    });
+
+    const docId = (
+      await alice.agent
+        .post('/api/documents/upload')
+        .set('x-csrf-token', alice.csrf)
+        .attach('file', Buffer.from('phase 6 audit'), {
+          filename: 'p6.txt',
+          contentType: 'text/plain',
+        })
+    ).body.document._id;
+
+    // Owner and admin can fetch per-document audit logs; non-owner cannot
+    const ownerDocAudit = await alice.agent.get(`/api/documents/${docId}/audit`);
+    expect(ownerDocAudit.status).toBe(200);
+    expect(ownerDocAudit.body.logs).toHaveLength(1);
+    expect(ownerDocAudit.body.logs[0].action).toBe('upload');
+
+    expect((await bob.agent.get(`/api/documents/${docId}/audit`)).status).toBe(404);
+    expect((await alice.agent.get('/api/admin/audit/verify')).status).toBe(403);
+
+    const adminVerify = await admin.agent.get('/api/admin/audit/verify');
+    expect(adminVerify.status).toBe(200);
+    expect(adminVerify.body.valid).toBe(true);
+
+    const head = await AuditHead.findById('audit-chain-head').lean();
+    expect(head).not.toBeNull();
+    expect(head.sequenceNumber).toBe(adminVerify.body.totalEntries);
+
+    // Deleting the tail entry directly in MongoDB is caught by AuditHead mismatch
+    await mongoose.connection.db
+      .collection('auditlogs')
+      .deleteOne({ seq: head.sequenceNumber });
+
+    const afterTruncate = await admin.agent.get('/api/admin/audit/verify');
+    expect(afterTruncate.body.valid).toBe(false);
+    expect(afterTruncate.body.reason).toMatch(/AuditHead mismatch/i);
   });
 });

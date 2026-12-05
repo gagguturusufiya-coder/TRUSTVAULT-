@@ -1,5 +1,6 @@
 const crypto = require('crypto');
 const { AuditLog } = require('../models/AuditLog');
+const { AuditHead } = require('../models/AuditHead');
 
 const GENESIS_HASH = 'GENESIS';
 const MAX_APPEND_RETRIES = 25;
@@ -39,6 +40,36 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+async function syncAuditHead(seq, hash) {
+  const updated = await AuditHead.findOneAndUpdate(
+    { _id: 'audit-chain-head', sequenceNumber: { $lt: seq } },
+    { $set: { currentHash: hash, sequenceNumber: seq, updatedAt: new Date() } },
+    { new: true }
+  );
+  if (updated) return updated;
+
+  const existing = await AuditHead.findById('audit-chain-head').lean();
+  if (existing) return existing;
+
+  try {
+    return await AuditHead.create({
+      _id: 'audit-chain-head',
+      currentHash: hash,
+      sequenceNumber: seq,
+      updatedAt: new Date(),
+    });
+  } catch (err) {
+    if (err && err.code === 11000) {
+      return AuditHead.findOneAndUpdate(
+        { _id: 'audit-chain-head', sequenceNumber: { $lt: seq } },
+        { $set: { currentHash: hash, sequenceNumber: seq, updatedAt: new Date() } },
+        { new: true }
+      );
+    }
+    throw err;
+  }
+}
+
 async function appendWithRetry({ actor = null, action, documentId = null, targetUser = null, ip }) {
   for (let attempt = 0; attempt < MAX_APPEND_RETRIES; attempt += 1) {
     const lastEntry = await AuditLog.findOne().sort({ seq: -1 }).lean();
@@ -64,6 +95,7 @@ async function appendWithRetry({ actor = null, action, documentId = null, target
         ...entryFields,
         hash,
       });
+      await syncAuditHead(seq, hash);
       return created;
     } catch (err) {
       // E11000 duplicate key on `seq`: another concurrent writer (same or remote instance)
@@ -138,6 +170,19 @@ async function verifyAuditChain() {
         totalEntries,
         firstBrokenSeq: entry.seq,
         reason: 'Hash mismatch (entry tampered)',
+      };
+    }
+  }
+
+  const head = await AuditHead.findById('audit-chain-head').lean();
+  if (head) {
+    const last = entries[totalEntries - 1];
+    if (head.sequenceNumber !== totalEntries || head.currentHash !== last.hash) {
+      return {
+        valid: false,
+        totalEntries,
+        firstBrokenSeq: head.sequenceNumber,
+        reason: 'AuditHead mismatch (tail truncation or head tampering detected)',
       };
     }
   }

@@ -96,6 +96,7 @@ function createApp() {
   app.use('/api/docs', docsRouter);
   app.use('/api/documents', docsRouter);
   app.use('/api/audit', createAuditRouter());
+  app.use('/api/admin/audit', createAuditRouter());
   app.use('/', createPagesRouter());
 
   app.use(notFoundHandler);
