@@ -46,12 +46,12 @@ const Document = {
   },
 
   async findByOwner(ownerId) {
+    // Query on single field `ownerId` and sort in memory to avoid requiring a composite Firestore index.
     const snap = await getDb()
       .collection(COLLECTION)
       .where('ownerId', '==', ownerId)
-      .orderBy('createdAt', 'desc')
       .get();
-    return snap.docs.map(normalizeDoc);
+    return snap.docs.map(normalizeDoc).sort((a, b) => b.createdAt - a.createdAt);
   },
 
   async create({ ownerId, originalName, storedName, storagePath, mimeType, size }) {

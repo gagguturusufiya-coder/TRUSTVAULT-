@@ -57,18 +57,22 @@ const Share = {
     const snap = await getDb()
       .collection(COLLECTION)
       .where('documentId', '==', documentId)
-      .where('status', '==', 'active')
       .get();
-    return snap.docs.map(normalizeShare).sort((a, b) => b.updatedAt - a.updatedAt);
+    return snap.docs
+      .map(normalizeShare)
+      .filter((s) => s.status === 'active')
+      .sort((a, b) => b.updatedAt - a.updatedAt);
   },
 
   async findActiveByUser(userId) {
     const snap = await getDb()
       .collection(COLLECTION)
       .where('userId', '==', userId)
-      .where('status', '==', 'active')
       .get();
-    return snap.docs.map(normalizeShare).sort((a, b) => b.updatedAt - a.updatedAt);
+    return snap.docs
+      .map(normalizeShare)
+      .filter((s) => s.status === 'active')
+      .sort((a, b) => b.updatedAt - a.updatedAt);
   },
 
   async upsertActive({ documentId, userId, permission, grantedBy }) {

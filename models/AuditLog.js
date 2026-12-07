@@ -83,9 +83,11 @@ const AuditLog = {
     const snap = await getDb()
       .collection(COLLECTION)
       .where('actor', '==', actorId)
-      .where('action', '==', 'upload')
       .get();
-    return snap.docs.map((d) => d.data().documentId).filter(Boolean);
+    return snap.docs
+      .map((d) => d.data())
+      .filter((d) => d.action === 'upload' && d.documentId)
+      .map((d) => d.documentId);
   },
 
   // Enforce append-only semantics at the application data-access layer (G5).
