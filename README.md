@@ -93,7 +93,8 @@ trustvault/
 | `FIREBASE_PROJECT_ID` | Yes (non-test) | Firebase project ID |
 | `FIREBASE_CLIENT_EMAIL` | Yes (non-test) | Firebase service account `client_email` |
 | `FIREBASE_PRIVATE_KEY` | Yes (non-test) | Firebase service account `private_key` (with `\n` escaped) |
-| `FIREBASE_STORAGE_BUCKET` | Yes (non-test) | Firebase Storage bucket name (e.g. `<project-id>.appspot.com`) |
+| `FIREBASE_STORAGE_BUCKET` | Optional | Firebase Storage bucket name (Blaze plan). Leave blank on Spark free plan to use private chunked Firestore storage. |
+| `STORAGE_BACKEND` | No (default `auto`) | `auto`, `firestore`, or `firebase` |
 | `SESSION_SECRET` | Yes | 32+ char random secret in production (no placeholder allowed) |
 | `ADMIN_USERNAME` | No (default `admin`) | Seeded admin username |
 | `ADMIN_EMAIL` | Optional | Seeded admin email |
@@ -108,7 +109,7 @@ trustvault/
 
 ## Firebase Project, IAM & Security Rules Setup
 
-1. Create a project in the [Firebase Console](https://console.firebase.google.com/) and enable **Cloud Firestore** and **Firebase Storage**.
+1. Create a project in the [Firebase Console](https://console.firebase.google.com/) and enable **Cloud Firestore** (and optionally **Firebase Storage** if on the Blaze plan; on the Spark free plan, leave `FIREBASE_STORAGE_BUCKET` blank and TrustVault automatically stores private file chunks in Firestore).
 2. **Lock down client SDK access** (all reads/writes go exclusively through the Express backend via `firebase-admin`):
    - Firestore Rules: `allow read, write: if false;`
    - Storage Rules: `allow read, write: if false;`

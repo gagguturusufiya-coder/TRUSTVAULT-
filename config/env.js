@@ -16,6 +16,7 @@ const envSchema = z
     FIREBASE_CLIENT_EMAIL: z.string().trim().optional().or(z.literal('')),
     FIREBASE_PRIVATE_KEY: z.string().optional().or(z.literal('')),
     FIREBASE_STORAGE_BUCKET: z.string().trim().optional().or(z.literal('')),
+    STORAGE_BACKEND: z.enum(['auto', 'firebase', 'firestore']).default('auto'),
     SESSION_SECRET: z.string().min(1, 'SESSION_SECRET is required'),
     ADMIN_USERNAME: z.string().trim().min(2).max(50).default('admin'),
     ADMIN_EMAIL: z.string().trim().email().optional().or(z.literal('')),
@@ -59,13 +60,6 @@ const envSchema = z
           code: z.ZodIssueCode.custom,
           path: ['FIREBASE_PRIVATE_KEY'],
           message: 'FIREBASE_PRIVATE_KEY is required outside test environment',
-        });
-      }
-      if (!data.FIREBASE_STORAGE_BUCKET) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ['FIREBASE_STORAGE_BUCKET'],
-          message: 'FIREBASE_STORAGE_BUCKET is required outside test environment',
         });
       }
     }
@@ -152,6 +146,7 @@ function validateEnv(rawEnv = process.env) {
     corsOrigins,
     isProduction: env.NODE_ENV === 'production',
     isTest: env.NODE_ENV === 'test',
+    firebaseStorageEnabled: Boolean(env.FIREBASE_STORAGE_BUCKET),
     googleOAuthEnabled: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),
   };
 }

@@ -53,6 +53,18 @@ describe('Scaffold, Env Validation, Firebase & Error Handling', () => {
     ).toThrow(/FIREBASE_PROJECT_ID/);
   });
 
+  test('validateEnv succeeds in production without FIREBASE_STORAGE_BUCKET (Spark plan fallback)', () => {
+    const parsed = validateEnv({
+      NODE_ENV: 'production',
+      FIREBASE_PROJECT_ID: 'proj',
+      FIREBASE_CLIENT_EMAIL: 'sa@proj.iam.gserviceaccount.com',
+      FIREBASE_PRIVATE_KEY: 'key',
+      SESSION_SECRET: 'a-very-long-production-session-secret-32-chars',
+    });
+    expect(parsed.firebaseStorageEnabled).toBe(false);
+    expect(parsed.STORAGE_BACKEND).toBe('auto');
+  });
+
   test('validateEnv fails when SESSION_SECRET is too short or placeholder in production', () => {
     expect(() =>
       validateEnv({

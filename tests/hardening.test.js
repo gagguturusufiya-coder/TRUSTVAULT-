@@ -1,6 +1,7 @@
 const request = require('supertest');
 const { createApp } = require('../app');
 const { sanitizeFilename } = require('../middleware/upload');
+const { resetEnvCache } = require('../config/env');
 const { setupTestDB, clearTestDB, teardownTestDB } = require('./setup');
 
 async function signupAndGetAgent(app) {
@@ -139,5 +140,54 @@ describe('Milestone 3: Upload Hardening, Filename Sanitization & CSRF', () => {
         contentType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
       });
     expect(docxRes.status).toBe(201);
+  });
+
+  test('Multi-chunk Firestore fallback stores, downloads, and deletes files when bucket is unset', async () => {
+    const app = createApp();
+    const { agent, csrf } = await signupAndGetAgent(app);
+
+    // > 512 KB forces multiple Firestore chunks
+    const payload = Buffer.alloc(600 * 1024, 'Z');
+    const uploadRes = await agent
+      .post('/api/documents/upload')
+      .set('x-csrf-token', csrf)
+      .attach('file', payload, {
+        filename: 'large.txt',
+        contentType: 'text/plain',
+      });
+    expect(uploadRes.status).toBe(201);
+
+    const docId = uploadRes.body.document._id;
+    const dlRes = await agent.get(`/api/documents/${docId}/download`);
+    expect(dlRes.status).toBe(200);
+    expect(dlRes.text.length).toBe(600 * 1024);
+
+    const delRes = await agent
+      .delete(`/api/documents/${docId}`)
+      .set('x-csrf-token', csrf);
+    expect(delRes.status).toBe(200);
+    expect((await agent.get(`/api/documents/${docId}/download`)).status).toBe(404);
+  });
+
+  test('STORAGE_BACKEND=firebase without FIREBASE_STORAGE_BUCKET starts app but returns 503 on upload', async () => {
+    process.env.STORAGE_BACKEND = 'firebase';
+    resetEnvCache();
+
+    const app = createApp();
+    expect((await request(app).get('/health')).status).toBe(200);
+
+    const { agent, csrf } = await signupAndGetAgent(app);
+    const uploadRes = await agent
+      .post('/api/documents/upload')
+      .set('x-csrf-token', csrf)
+      .attach('file', Buffer.from('hello'), {
+        filename: 'test.txt',
+        contentType: 'text/plain',
+      });
+    expect(uploadRes.status).toBe(503);
+    expect(uploadRes.body.error).toMatch(/FIREBASE_STORAGE_BUCKET/i);
+
+    delete process.env.STORAGE_BACKEND;
+    resetEnvCache();
   });
 });

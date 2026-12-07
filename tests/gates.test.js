@@ -3,7 +3,7 @@ const { createApp } = require('../app');
 const Document = require('../models/Document');
 const Share = require('../models/Share');
 const { seedAdmin } = require('../config/seedAdmin');
-const { getBucket } = require('../config/firebase');
+const { getDb, getBucket } = require('../config/firebase');
 const { setupTestDB, clearTestDB, teardownTestDB } = require('./setup');
 
 async function signupAndGetAgent(app, { username, email, password = 'StrongPassword123!' }) {
@@ -242,8 +242,16 @@ describe('Security Gates G1–G4 (Policy, Firebase Storage, Sharing & Revocation
 
     expect(await Document.findById(docId)).toBeNull();
     expect(await Share.countByDocument(docId)).toBe(0);
-    const [exists] = await getBucket().file(storagePath).exists();
-    expect(exists).toBe(false);
+    if (storagePath.startsWith('firestore-chunks/')) {
+      const chunks = await getDb()
+        .collection('fileChunks')
+        .where('fileKey', '==', dbDoc.storedName)
+        .get();
+      expect(chunks.empty).toBe(true);
+    } else {
+      const [exists] = await getBucket().file(storagePath).exists();
+      expect(exists).toBe(false);
+    }
   });
 
   test('Phase 3: /api/documents/upload, /mine, /shared, and server-generated storedName', async () => {

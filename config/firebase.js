@@ -242,18 +242,21 @@ function initFirebase() {
   }
 
   if (admin.apps.length === 0) {
-    admin.initializeApp({
+    const appOptions = {
       credential: admin.credential.cert({
         projectId: env.FIREBASE_PROJECT_ID,
         clientEmail: env.FIREBASE_CLIENT_EMAIL,
         privateKey: env.FIREBASE_PRIVATE_KEY,
       }),
-      storageBucket: env.FIREBASE_STORAGE_BUCKET,
-    });
+    };
+    if (env.FIREBASE_STORAGE_BUCKET) {
+      appOptions.storageBucket = env.FIREBASE_STORAGE_BUCKET;
+    }
+    admin.initializeApp(appOptions);
   }
 
   firestoreInstance = admin.firestore();
-  bucketInstance = admin.storage().bucket();
+  bucketInstance = env.FIREBASE_STORAGE_BUCKET ? admin.storage().bucket() : null;
   return { db: firestoreInstance, bucket: bucketInstance };
 }
 
@@ -265,8 +268,11 @@ function getDb() {
 }
 
 function getBucket() {
-  if (!bucketInstance) {
+  if (!firestoreInstance) {
     initFirebase();
+  }
+  if (!bucketInstance) {
+    throw new Error('Firebase Storage is not configured (FIREBASE_STORAGE_BUCKET is unset)');
   }
   return bucketInstance;
 }
