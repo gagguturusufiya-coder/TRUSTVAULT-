@@ -209,8 +209,14 @@ function createAuthRouter() {
     return passport.authenticate(
       'google',
       { session: false },
-      async (err, user) => {
+      async (err, user, info) => {
         if (err || !user) {
+          if (process.env.NODE_ENV !== 'test') {
+            console.error(
+              'Google OAuth failed:',
+              err ? err.message : (info && info.message) || 'No user returned'
+            );
+          }
           await recordAudit({
             actor: null,
             action: 'denied',
