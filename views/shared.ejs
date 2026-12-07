@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="csrf-token" content="<%= csrfToken %>" />
+  <title>Shared With Me — TrustVault</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <div id="app-shell" class="app-shell">
+    <%- include('partials/sidebar', { currentUser, activePage: 'shared' }) %>
+
+    <div class="workspace">
+      <%- include('partials/topbar', { currentUser, pageTitle: 'Shared With Me', showTopSearch: true }) %>
+
+      <main class="main-content">
+        <div class="toolbar">
+          <div class="filter-group">
+            <input type="search" id="doc-search" placeholder="Search shared documents..." aria-label="Search shared documents" />
+            <select id="doc-type-filter" aria-label="Filter by file type">
+              <option value="">All File Types</option>
+              <option value="application/pdf">PDF</option>
+              <option value="image/">Images (PNG/JPG)</option>
+              <option value="text/plain">Text (TXT)</option>
+              <option value="word">Word (DOC/DOCX)</option>
+              <option value="sheet">Excel (XLS/XLSX)</option>
+              <option value="presentation">PowerPoint (PPT/PPTX)</option>
+            </select>
+            <select id="doc-sort" aria-label="Sort documents">
+              <option value="date-desc">Newest First</option>
+              <option value="date-asc">Oldest First</option>
+              <option value="name-asc">Name (A–Z)</option>
+              <option value="name-desc">Name (Z–A)</option>
+            </select>
+          </div>
+        </div>
+
+        <%- include('partials/sharedDocsSection', { sharedDocs }) %>
+      </main>
+    </div>
+  </div>
+
+  <%- include('partials/docModals') %>
+  <script src="/js/nav.js"></script>
+  <script src="/js/dashboard.js"></script>
+</body>
+</html>

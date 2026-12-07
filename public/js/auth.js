@@ -11,18 +11,39 @@
     box.classList.add('show');
   }
 
+  document.querySelectorAll('[data-toggle-password]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const targetId = btn.getAttribute('data-toggle-password');
+      const input = document.getElementById(targetId);
+      if (!input) return;
+      const isHidden = input.type === 'password';
+      input.type = isHidden ? 'text' : 'password';
+      btn.textContent = isHidden ? 'Hide' : 'Show';
+      btn.setAttribute('aria-label', isHidden ? 'Hide password' : 'Show password');
+    });
+  });
+
   const loginForm = document.getElementById('login-form');
   if (loginForm) {
     loginForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       const btn = document.getElementById('login-submit');
+      const email = document.getElementById('email').value.trim();
+      const password = document.getElementById('password').value;
+
+      if (!email || !email.includes('@')) {
+        showError('Please enter a valid email address.');
+        return;
+      }
+      if (!password) {
+        showError('Please enter your password.');
+        return;
+      }
+
       btn.disabled = true;
       btn.textContent = 'Signing in...';
 
       try {
-        const email = document.getElementById('email').value.trim();
-        const password = document.getElementById('password').value;
-
         const res = await fetch('/api/auth/login', {
           method: 'POST',
           headers: {
@@ -58,6 +79,14 @@
       const email = document.getElementById('email').value.trim();
       const password = document.getElementById('password').value;
 
+      if (username.length < 2) {
+        showError('Username must be at least 2 characters long.');
+        return;
+      }
+      if (!email || !email.includes('@')) {
+        showError('Please enter a valid email address.');
+        return;
+      }
       if (password.length < 8) {
         showError('Password must be at least 8 characters long.');
         return;

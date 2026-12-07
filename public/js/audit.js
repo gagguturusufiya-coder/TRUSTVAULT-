@@ -25,4 +25,89 @@
       }
     });
   }
+
+  // Audit search, date filter, activity type filter & pagination
+  const searchInput = document.getElementById('audit-search');
+  const actionFilter = document.getElementById('audit-action-filter');
+  const dateFrom = document.getElementById('audit-date-from');
+  const dateTo = document.getElementById('audit-date-to');
+  const prevBtn = document.getElementById('audit-prev-btn');
+  const nextBtn = document.getElementById('audit-next-btn');
+  const pageInfo = document.getElementById('audit-page-info');
+  const allRows = Array.from(document.querySelectorAll('.audit-row'));
+
+  if (allRows.length > 0) {
+    const PAGE_SIZE = 15;
+    let currentPage = 1;
+
+    function renderAuditTable() {
+      const q = (searchInput ? searchInput.value : '').trim().toLowerCase();
+      const action = actionFilter ? actionFilter.value : '';
+      const from = dateFrom ? dateFrom.value : '';
+      const to = dateTo ? dateTo.value : '';
+
+      const matched = allRows.filter((row) => {
+        const rowSearch = row.getAttribute('data-search') || '';
+        const rowAction = row.getAttribute('data-action') || '';
+        const rowDate = row.getAttribute('data-date') || '';
+
+        if (q && !rowSearch.includes(q)) return false;
+        if (action && rowAction !== action) return false;
+        if (from && rowDate < from) return false;
+        if (to && rowDate > to) return false;
+        return true;
+      });
+
+      const totalPages = Math.max(1, Math.ceil(matched.length / PAGE_SIZE));
+      if (currentPage > totalPages) currentPage = totalPages;
+
+      allRows.forEach((row) => {
+        row.style.display = 'none';
+      });
+
+      const start = (currentPage - 1) * PAGE_SIZE;
+      matched.slice(start, start + PAGE_SIZE).forEach((row) => {
+        row.style.display = '';
+      });
+
+      if (pageInfo) {
+        pageInfo.textContent = `Showing ${matched.length === 0 ? 0 : start + 1}–${Math.min(
+          start + PAGE_SIZE,
+          matched.length
+        )} of ${matched.length} events (Page ${currentPage}/${totalPages})`;
+      }
+      if (prevBtn) prevBtn.disabled = currentPage <= 1;
+      if (nextBtn) nextBtn.disabled = currentPage >= totalPages;
+    }
+
+    [searchInput, actionFilter, dateFrom, dateTo].forEach((el) => {
+      if (el) {
+        el.addEventListener('input', () => {
+          currentPage = 1;
+          renderAuditTable();
+        });
+        el.addEventListener('change', () => {
+          currentPage = 1;
+          renderAuditTable();
+        });
+      }
+    });
+
+    if (prevBtn) {
+      prevBtn.addEventListener('click', () => {
+        if (currentPage > 1) {
+          currentPage -= 1;
+          renderAuditTable();
+        }
+      });
+    }
+    if (nextBtn) {
+      nextBtn.addEventListener('click', () => {
+        currentPage += 1;
+        renderAuditTable();
+      });
+    }
+
+    renderAuditTable();
+  }
 })();

@@ -8,66 +8,106 @@
   <link rel="stylesheet" href="/css/styles.css" />
 </head>
 <body>
-  <div class="app-shell">
+  <div id="app-shell" class="app-shell">
     <%- include('partials/sidebar', { currentUser, activePage: 'audit' }) %>
 
-    <main class="main-content">
-      <div class="page-header">
-        <h1>Tamper-Evident Audit Trail</h1>
-        <% if (currentUser.role === 'admin') { %>
-          <button type="button" id="verify-chain-btn" class="btn btn-primary btn-sm">Verify Audit Chain</button>
-        <% } %>
-      </div>
+    <div class="workspace">
+      <%- include('partials/topbar', { currentUser, pageTitle: 'Audit Logs' }) %>
 
-      <section class="card">
-        <div class="card-header">
-          <p class="subtitle" style="margin:0;">
-            <%= currentUser.role === 'admin' ? 'Showing all system audit events.' : 'Showing audit events for documents you own.' %>
-          </p>
-        </div>
-
-        <div id="verify-result" class="alert"></div>
-
-        <% if (logs.length === 0) { %>
-          <div class="empty-state">No audit records found.</div>
-        <% } else { %>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Seq</th>
-                  <th>Timestamp (UTC)</th>
-                  <th>Action</th>
-                  <th>Actor</th>
-                  <th>Document ID</th>
-                  <th>Target User</th>
-                  <th>IP</th>
-                  <th>Hash</th>
-                </tr>
-              </thead>
-              <tbody>
-                <% logs.forEach(function(log) { %>
-                  <tr>
-                    <td class="mono">#<%= log.seq %></td>
-                    <td class="mono"><%= new Date(log.timestamp).toISOString() %></td>
-                    <td>
-                      <span class="badge <%= log.action === 'denied' ? 'badge-denied' : 'badge-action' %>">
-                        <%= log.action %>
-                      </span>
-                    </td>
-                    <td><%= log.actor ? log.actor.username : 'anonymous' %></td>
-                    <td class="mono"><%= log.documentId ? log.documentId.toString() : '—' %></td>
-                    <td><%= log.targetUser ? log.targetUser.username : '—' %></td>
-                    <td class="mono"><%= log.ip %></td>
-                    <td class="mono" title="<%= log.hash %>"><%= log.hash.slice(0, 12) %>…</td>
-                  </tr>
-                <% }); %>
-              </tbody>
-            </table>
+      <main class="main-content">
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Tamper-Evident Audit Trail</h2>
+              <p class="subtitle">
+                <%= currentUser.role === 'admin' ? 'Showing all system audit events.' : 'Showing audit events for documents you own.' %>
+              </p>
+            </div>
+            <% if (currentUser.role === 'admin') { %>
+              <button type="button" id="verify-chain-btn" class="btn btn-primary btn-sm">Verify Audit Chain</button>
+            <% } %>
           </div>
-        <% } %>
-      </section>
-    </main>
+
+          <div id="verify-result" class="alert"></div>
+
+          <div class="toolbar">
+            <div class="filter-group">
+              <input type="search" id="audit-search" placeholder="Search user, document ID, or IP..." aria-label="Search audit logs" />
+              <select id="audit-action-filter" aria-label="Filter by activity type">
+                <option value="">All Actions</option>
+                <option value="upload">Uploaded</option>
+                <option value="share">Shared</option>
+                <option value="view">Viewed</option>
+                <option value="download">Downloaded</option>
+                <option value="revoke">Access Revoked</option>
+                <option value="delete">Deleted</option>
+                <option value="login">Login</option>
+                <option value="logout">Logout</option>
+                <option value="denied">Denied</option>
+              </select>
+              <input type="date" id="audit-date-from" aria-label="From date" />
+              <input type="date" id="audit-date-to" aria-label="To date" />
+            </div>
+          </div>
+
+          <% if (logs.length === 0) { %>
+            <div class="empty-state">No audit records found.</div>
+          <% } else { %>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Seq</th>
+                    <th>Timestamp (UTC)</th>
+                    <th>Action</th>
+                    <th>User</th>
+                    <th>Document</th>
+                    <th>Target User</th>
+                    <th>IP</th>
+                    <th>Hash</th>
+                  </tr>
+                </thead>
+                <tbody id="audit-tbody">
+                  <% logs.forEach(function(log) { 
+                       const iso = new Date(log.timestamp).toISOString();
+                       const actorName = log.actor ? log.actor.username : 'anonymous';
+                       const targetName = log.targetUser ? log.targetUser.username : '—';
+                       const docIdStr = log.documentId ? log.documentId.toString() : '—';
+                  %>
+                    <tr
+                      class="audit-row"
+                      data-action="<%= log.action %>"
+                      data-date="<%= iso.slice(0, 10) %>"
+                      data-search="<%= (actorName + ' ' + targetName + ' ' + docIdStr + ' ' + log.ip + ' ' + log.action).toLowerCase() %>"
+                    >
+                      <td class="mono">#<%= log.seq %></td>
+                      <td class="mono"><%= iso %></td>
+                      <td>
+                        <span class="badge <%= log.action === 'denied' ? 'badge-denied' : (log.action === 'revoke' || log.action === 'delete' ? 'badge-warning' : 'badge-action') %>">
+                          <%= log.action %>
+                        </span>
+                      </td>
+                      <td><%= actorName %></td>
+                      <td class="mono"><%= docIdStr %></td>
+                      <td><%= targetName %></td>
+                      <td class="mono"><%= log.ip %></td>
+                      <td class="mono" title="<%= log.hash %>"><%= log.hash.slice(0, 12) %>…</td>
+                    </tr>
+                  <% }); %>
+                </tbody>
+              </table>
+            </div>
+            <div class="pagination-bar">
+              <span id="audit-page-info"></span>
+              <div class="actions-cell">
+                <button type="button" id="audit-prev-btn" class="btn btn-secondary btn-sm">Previous</button>
+                <button type="button" id="audit-next-btn" class="btn btn-secondary btn-sm">Next</button>
+              </div>
+            </div>
+          <% } %>
+        </section>
+      </main>
+    </div>
   </div>
 
   <script src="/js/nav.js"></script>

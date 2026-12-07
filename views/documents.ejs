@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="csrf-token" content="<%= csrfToken %>" />
+  <title>My Documents — TrustVault</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <div id="app-shell" class="app-shell">
+    <%- include('partials/sidebar', { currentUser, activePage: 'documents' }) %>
+
+    <div class="workspace">
+      <%- include('partials/topbar', { currentUser, pageTitle: 'My Documents', showTopSearch: true }) %>
+
+      <main class="main-content">
+        <div id="dash-error" class="alert alert-error"></div>
+        <div id="dash-success" class="alert alert-success"></div>
+
+        <section class="card">
+          <div class="card-header">
+            <h2 class="card-title">Upload Document</h2>
+            <span class="subtitle">Private by default • Max 10 MB • PDF, Office, TXT, PNG, JPG</span>
+          </div>
+          <form id="upload-form" class="inline-form">
+            <input type="file" id="file-input" name="file" accept=".pdf,.doc,.docx,.txt,.xls,.xlsx,.ppt,.pptx,.png,.jpg,.jpeg" required style="flex:1; min-width:220px;" />
+            <button type="submit" id="upload-submit" class="btn btn-primary">Upload Private File</button>
+          </form>
+          <div id="upload-progress-wrap" class="progress-wrap">
+            <div class="progress-track"><div id="upload-progress-fill" class="progress-fill"></div></div>
+            <div id="upload-progress-label" class="progress-label">Uploading... 0%</div>
+          </div>
+        </section>
+
+        <div class="toolbar">
+          <div class="filter-group">
+            <input type="search" id="doc-search" placeholder="Search my documents..." aria-label="Search documents" />
+            <select id="doc-type-filter" aria-label="Filter by file type">
+              <option value="">All File Types</option>
+              <option value="application/pdf">PDF</option>
+              <option value="image/">Images (PNG/JPG)</option>
+              <option value="text/plain">Text (TXT)</option>
+              <option value="word">Word (DOC/DOCX)</option>
+              <option value="sheet">Excel (XLS/XLSX)</option>
+              <option value="presentation">PowerPoint (PPT/PPTX)</option>
+            </select>
+            <select id="doc-sort" aria-label="Sort documents">
+              <option value="date-desc">Newest First</option>
+              <option value="date-asc">Oldest First</option>
+              <option value="name-asc">Name (A–Z)</option>
+              <option value="name-desc">Name (Z–A)</option>
+            </select>
+          </div>
+        </div>
+
+        <%- include('partials/myDocsSection', { ownedDocs }) %>
+      </main>
+    </div>
+  </div>
+
+  <%- include('partials/docModals') %>
+  <script src="/js/nav.js"></script>
+  <script src="/js/dashboard.js"></script>
+</body>
+</html>

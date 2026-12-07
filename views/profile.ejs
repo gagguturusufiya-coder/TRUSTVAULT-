@@ -1,3 +1,12 @@
+<%
+  const displayName = currentUser.name || currentUser.username || 'User';
+  const initials = displayName
+    .split(/\s+/)
+    .map((p) => p[0])
+    .join('')
+    .toUpperCase()
+    .slice(0, 2);
+%>
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -8,50 +17,55 @@
   <link rel="stylesheet" href="/css/styles.css" />
 </head>
 <body>
-  <div class="app-shell">
+  <div id="app-shell" class="app-shell">
     <%- include('partials/sidebar', { currentUser, activePage: 'profile' }) %>
 
-    <main class="main-content">
-      <div class="page-header">
-        <h1>Account Profile</h1>
-      </div>
+    <div class="workspace">
+      <%- include('partials/topbar', { currentUser, pageTitle: 'Account Profile' }) %>
 
-      <section class="card">
-        <div class="card-header">
-          <h2 class="card-title">Identity &amp; Session Details</h2>
-        </div>
-        <div class="table-wrap">
-          <table>
-            <tbody>
-              <tr>
-                <th>Display Name</th>
-                <td><%= currentUser.name || currentUser.username %></td>
-              </tr>
-              <tr>
-                <th>Username</th>
-                <td class="mono"><%= currentUser.username %></td>
-              </tr>
-              <tr>
-                <th>Email</th>
-                <td><%= currentUser.email %></td>
-              </tr>
-              <tr>
-                <th>Role</th>
-                <td><span class="badge badge-view"><%= currentUser.role %></span></td>
-              </tr>
-              <tr>
-                <th>Auth Provider</th>
-                <td class="mono"><%= currentUser.authProvider || 'local' %></td>
-              </tr>
-              <tr>
-                <th>Created</th>
-                <td><%= new Date(currentUser.createdAt).toLocaleString() %></td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
-    </main>
+      <main class="main-content">
+        <section class="card">
+          <div class="card-header" style="justify-content:flex-start; gap:1rem;">
+            <span class="avatar-circle avatar-lg"><%= initials %></span>
+            <div>
+              <h2 class="card-title"><%= displayName %></h2>
+              <p class="subtitle"><%= currentUser.email %></p>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <tbody>
+                <tr>
+                  <th>Full Name</th>
+                  <td><%= displayName %></td>
+                </tr>
+                <tr>
+                  <th>Username</th>
+                  <td class="mono"><%= currentUser.username %></td>
+                </tr>
+                <tr>
+                  <th>Email Address</th>
+                  <td><%= currentUser.email %></td>
+                </tr>
+                <tr>
+                  <th>Role</th>
+                  <td><span class="badge badge-view"><%= currentUser.role %></span></td>
+                </tr>
+                <tr>
+                  <th>Authentication Provider</th>
+                  <td class="mono"><%= currentUser.authProvider || 'local' %></td>
+                </tr>
+                <tr>
+                  <th>Account Created</th>
+                  <td><%= new Date(currentUser.createdAt).toLocaleString() %></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+    </div>
   </div>
 
   <script src="/js/nav.js"></script>

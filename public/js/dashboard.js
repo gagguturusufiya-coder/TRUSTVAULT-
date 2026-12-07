@@ -15,6 +15,9 @@
       target.textContent = message;
       target.classList.add('show');
     }
+    if (typeof window.tvToast === 'function') {
+      window.tvToast(type, message);
+    }
   }
 
   function openModal(id) {
@@ -33,9 +36,26 @@
     });
   });
 
-  // Search & file-type filter
+  // Grid vs List view toggle
+  const listView = document.getElementById('owned-list-view');
+  const gridView = document.getElementById('owned-grid-view');
+  document.querySelectorAll('.view-mode-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const mode = btn.getAttribute('data-view-mode');
+      document.querySelectorAll('.view-mode-btn').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      if (listView && gridView) {
+        listView.classList.toggle('hidden', mode === 'grid');
+        gridView.classList.toggle('hidden', mode !== 'grid');
+      }
+    });
+  });
+
+  // Search, file-type filter, and sorting
   const searchInput = document.getElementById('doc-search');
   const typeFilter = document.getElementById('doc-type-filter');
+  const sortSelect = document.getElementById('doc-sort');
+
   function applyFilters() {
     const query = (searchInput ? searchInput.value : '').trim().toLowerCase();
     const typeVal = (typeFilter ? typeFilter.value : '').toLowerCase();
@@ -48,16 +68,46 @@
       row.style.display = matchesName && matchesType ? '' : 'none';
     });
   }
+
+  function applySort() {
+    if (!sortSelect) return;
+    const mode = sortSelect.value;
+    const containers = [
+      ...document.querySelectorAll('.sortable-tbody'),
+      ...(gridView ? [gridView] : []),
+    ];
+
+    containers.forEach((container) => {
+      const items = Array.from(container.children);
+      items.sort((a, b) => {
+        const nameA = a.getAttribute('data-name') || '';
+        const nameB = b.getAttribute('data-name') || '';
+        const dateA = Number(a.getAttribute('data-date') || 0);
+        const dateB = Number(b.getAttribute('data-date') || 0);
+
+        if (mode === 'date-asc') return dateA - dateB;
+        if (mode === 'name-asc') return nameA.localeCompare(nameB);
+        if (mode === 'name-desc') return nameB.localeCompare(nameA);
+        return dateB - dateA;
+      });
+      items.forEach((item) => container.appendChild(item));
+    });
+  }
+
   if (searchInput) searchInput.addEventListener('input', applyFilters);
   if (typeFilter) typeFilter.addEventListener('change', applyFilters);
+  if (sortSelect) sortSelect.addEventListener('change', applySort);
 
-  // Upload form
+  // Upload form with XHR progress bar
   const uploadForm = document.getElementById('upload-form');
   if (uploadForm) {
-    uploadForm.addEventListener('submit', async (e) => {
+    uploadForm.addEventListener('submit', (e) => {
       e.preventDefault();
       const fileInput = document.getElementById('file-input');
       const submitBtn = document.getElementById('upload-submit');
+      const progressWrap = document.getElementById('upload-progress-wrap');
+      const progressFill = document.getElementById('upload-progress-fill');
+      const progressLabel = document.getElementById('upload-progress-label');
       const file = fileInput && fileInput.files ? fileInput.files[0] : null;
 
       if (!file) {
@@ -71,31 +121,48 @@
 
       submitBtn.disabled = true;
       submitBtn.textContent = 'Uploading...';
+      if (progressWrap) progressWrap.classList.add('show');
 
-      try {
-        const formData = new FormData();
-        formData.append('file', file);
+      const formData = new FormData();
+      formData.append('file', file);
 
-        const res = await fetch('/api/documents/upload', {
-          method: 'POST',
-          headers: { 'x-csrf-token': getCsrfToken() },
-          body: formData,
-        });
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', '/api/documents/upload', true);
+      xhr.setRequestHeader('x-csrf-token', getCsrfToken());
 
-        const data = await res.json();
-        if (!res.ok) {
+      xhr.upload.onprogress = (evt) => {
+        if (evt.lengthComputable && progressFill && progressLabel) {
+          const pct = Math.round((evt.loaded / evt.total) * 100);
+          progressFill.style.width = `${pct}%`;
+          progressLabel.textContent = `Uploading... ${pct}%`;
+        }
+      };
+
+      xhr.onload = () => {
+        let data = {};
+        try {
+          data = JSON.parse(xhr.responseText || '{}');
+        } catch (err) {
+          // ignore
+        }
+        if (xhr.status >= 200 && xhr.status < 300) {
+          window.location.reload();
+        } else {
           showStatus('error', data.error || 'Upload failed');
           submitBtn.disabled = false;
           submitBtn.textContent = 'Upload Private File';
-          return;
+          if (progressWrap) progressWrap.classList.remove('show');
         }
+      };
 
-        window.location.reload();
-      } catch (err) {
+      xhr.onerror = () => {
         showStatus('error', 'Network error during upload.');
         submitBtn.disabled = false;
         submitBtn.textContent = 'Upload Private File';
-      }
+        if (progressWrap) progressWrap.classList.remove('show');
+      };
+
+      xhr.send(formData);
     });
   }
 
@@ -203,7 +270,8 @@
       const docName = btn.getAttribute('data-doc-name') || 'Document';
       const body = document.getElementById('history-body');
       document.getElementById('history-modal-title').textContent = `Audit History — ${docName}`;
-      body.textContent = 'Loading audit events...';
+      body.innerHTML =
+        '<div class="skeleton" style="width:100%; margin-bottom:0.5rem;"></div><div class="skeleton" style="width:75%;"></div>';
       openModal('history-modal');
 
       try {

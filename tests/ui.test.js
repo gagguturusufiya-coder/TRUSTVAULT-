@@ -141,4 +141,44 @@ describe('Milestone 5: Minimal EJS UI Pages', () => {
     expect(profileRes.text).toContain('alice@example.com');
     expect(profileRes.text).toContain('Account Profile');
   });
+
+  test('Dedicated /documents and /shared pages enforce auth and render real document data', async () => {
+    const app = createApp();
+    expect((await request(app).get('/documents')).status).toBe(302);
+    expect((await request(app).get('/shared')).status).toBe(302);
+
+    const alice = await signupAndGetAgent(app, { username: 'alice', email: 'alice@example.com' });
+    const bob = await signupAndGetAgent(app, { username: 'bob', email: 'bob@example.com' });
+
+    const docId = (
+      await alice.agent
+        .post('/api/documents/upload')
+        .set('x-csrf-token', alice.csrf)
+        .attach('file', Buffer.from('enterprise ui doc'), {
+          filename: 'policy.pdf',
+          contentType: 'application/pdf',
+        })
+    ).body.document._id;
+
+    await alice.agent
+      .post(`/api/documents/${docId}/share`)
+      .set('x-csrf-token', alice.csrf)
+      .send({ identifier: 'bob@example.com', permission: 'view' });
+
+    const aliceDocs = await alice.agent.get('/documents');
+    expect(aliceDocs.status).toBe(200);
+    expect(aliceDocs.text).toContain('policy.pdf');
+    expect(aliceDocs.text).toContain('id="owned-grid-view"');
+
+    const bobShared = await bob.agent.get('/shared');
+    expect(bobShared.status).toBe(200);
+    expect(bobShared.text).toContain('policy.pdf');
+    expect(bobShared.text).toContain('alice@example.com');
+    expect(bobShared.text).toContain('View Only');
+    expect(bobShared.text).not.toContain(`/api/documents/${docId}/download`);
+
+    const aliceDash = await alice.agent.get('/dashboard');
+    expect(aliceDash.text).toContain('Recent Activity');
+    expect(aliceDash.text).toContain('Uploaded');
+  });
 });
