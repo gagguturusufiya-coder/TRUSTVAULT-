@@ -81,7 +81,7 @@ select:focus-visible {
 /* Fixed Desktop Sidebar */
 .sidebar {
   width: 256px;
-  background: var(--navy);
+  background: #172554;
   color: #e2e8f0;
   display: flex;
   flex-direction: column;
@@ -142,6 +142,11 @@ select:focus-visible {
   box-shadow: 0 2px 8px rgba(124, 58, 237, 0.35);
 }
 
+.sidebar .brand-icon {
+  background: linear-gradient(135deg, #38bdf8 0%, #0284c7 100%);
+  box-shadow: 0 2px 8px rgba(56, 189, 248, 0.35);
+}
+
 .sidebar-toggle {
   background: transparent;
   border: 1px solid rgba(255, 255, 255, 0.14);
@@ -157,7 +162,7 @@ select:focus-visible {
 }
 
 .sidebar-toggle:hover {
-  background: var(--navy-hover);
+  background: #075985;
   color: #ffffff;
 }
 
@@ -184,22 +189,32 @@ select:focus-visible {
   width: 18px;
   height: 18px;
   flex-shrink: 0;
+  color: #bae6fd;
+  transition: color 0.15s ease;
 }
 
 .sidebar-link:hover {
-  background: var(--navy-hover);
+  background: #075985;
   color: #ffffff;
   text-decoration: none;
 }
 
-.sidebar-link.active {
-  background: var(--gradient-primary);
+.sidebar-link:hover svg {
   color: #ffffff;
-  box-shadow: 0 3px 10px rgba(124, 58, 237, 0.35);
+}
+
+.sidebar-link.active {
+  background: linear-gradient(135deg, #38bdf8 0%, #0284c7 100%);
+  color: #ffffff;
+  box-shadow: 0 3px 10px rgba(56, 189, 248, 0.35);
+}
+
+.sidebar-link.active svg {
+  color: #ffffff;
 }
 
 .sidebar-footer {
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-top: 1px solid rgba(56, 189, 248, 0.2);
   padding-top: 1rem;
   margin-top: 1rem;
 }
@@ -212,18 +227,22 @@ select:focus-visible {
   gap: 0.55rem;
   padding: 0.6rem 0.85rem;
   border-radius: var(--radius-md);
-  background: rgba(255, 255, 255, 0.07);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  color: #f1f5f9;
+  background: #1e3a8a;
+  border: 1px solid #38bdf8;
+  color: #ffffff;
   font-size: 0.88rem;
   font-weight: 600;
   cursor: pointer;
-  transition: background 0.15s ease;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.sidebar-logout-btn svg {
+  color: #bae6fd;
 }
 
 .sidebar-logout-btn:hover {
-  background: rgba(220, 38, 38, 0.25);
-  border-color: rgba(220, 38, 38, 0.5);
+  background: #075985;
+  border-color: #7dd3fc;
 }
 
 .sidebar-backdrop {
@@ -1281,7 +1300,12 @@ th {
   .mobile-menu-btn {
     display: inline-flex;
   }
-  .sidebar-toggle {
+  .sidebar .brand-icon {
+  background: linear-gradient(135deg, #38bdf8 0%, #0284c7 100%);
+  box-shadow: 0 2px 8px rgba(56, 189, 248, 0.35);
+}
+
+.sidebar-toggle {
     display: none;
   }
 }
