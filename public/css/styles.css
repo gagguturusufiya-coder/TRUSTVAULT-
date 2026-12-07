@@ -1070,6 +1070,122 @@ th {
   color: var(--muted);
 }
 
+/* Demo Accounts Panel on Login Page */
+.demo-panel {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  margin-bottom: 1.25rem;
+  background: #f5f3ff;
+  box-shadow: var(--shadow-sm);
+}
+
+.demo-panel-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.72rem 0.95rem;
+  background: var(--gradient-primary);
+  color: #ffffff;
+  border: none;
+  cursor: pointer;
+  font-size: 0.86rem;
+  font-weight: 600;
+  text-align: left;
+}
+
+.demo-panel-toggle:hover {
+  background: var(--gradient-primary-hover);
+}
+
+.demo-panel-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.demo-panel-hint {
+  font-weight: 400;
+  font-size: 0.76rem;
+  opacity: 0.9;
+}
+
+.demo-panel-chevron {
+  transition: transform 0.18s ease;
+  flex-shrink: 0;
+}
+
+.demo-panel.collapsed .demo-panel-chevron {
+  transform: rotate(180deg);
+}
+
+.demo-panel-list {
+  display: flex;
+  flex-direction: column;
+  padding: 0.4rem;
+  gap: 0.25rem;
+}
+
+.demo-panel.collapsed .demo-panel-list {
+  display: none;
+}
+
+.demo-account-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.48rem 0.65rem;
+  border: none;
+  border-radius: var(--radius-md);
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.14s ease;
+}
+
+.demo-account-row:hover {
+  background: #ede9fe;
+}
+
+.demo-account-email {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.84rem;
+  font-weight: 500;
+  color: var(--navy);
+  min-width: 0;
+  word-break: break-all;
+}
+
+.demo-user-icon {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background: #ede9fe;
+  color: var(--purple);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.demo-password-pill {
+  background: #ede9fe;
+  color: var(--purple-hover);
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
 /* Modals */
 .modal-backdrop {
   position: fixed;

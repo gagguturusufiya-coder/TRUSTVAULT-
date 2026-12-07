@@ -35,6 +35,9 @@ describe('Milestone 5: Minimal EJS UI Pages', () => {
     expect(loginRes.status).toBe(200);
     expect(loginRes.text).toContain('Sign in to your vault');
     expect(loginRes.text).toContain('name="csrf-token"');
+    expect(loginRes.text).toContain('Demo Accounts');
+    expect(loginRes.text).toContain('admin@trustvault.demo');
+    expect(loginRes.text).toContain('partner@external.demo');
 
     const signupRes = await request(app).get('/signup');
     expect(signupRes.status).toBe(200);

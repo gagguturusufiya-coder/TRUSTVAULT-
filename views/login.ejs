@@ -22,6 +22,58 @@
       <h1>Sign in to your vault</h1>
       <p class="subtitle">Access your private documents and shared files securely.</p>
 
+      <div id="demo-panel" class="demo-panel">
+        <button
+          type="button"
+          id="demo-panel-toggle"
+          class="demo-panel-toggle"
+          aria-expanded="true"
+          aria-controls="demo-panel-list"
+        >
+          <span class="demo-panel-title">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+              <circle cx="9" cy="7" r="4" />
+              <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+              <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+            </svg>
+            <span>Demo Accounts</span>
+            <span class="demo-panel-hint">(tap to fill)</span>
+          </span>
+          <svg class="demo-panel-chevron" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <polyline points="18 15 12 9 6 15" />
+          </svg>
+        </button>
+
+        <div id="demo-panel-list" class="demo-panel-list">
+          <% const demoAccounts = [
+            { email: 'admin@trustvault.demo', password: 'admin123' },
+            { email: 'alice@trustvault.demo', password: 'alice123' },
+            { email: 'bob@trustvault.demo', password: 'bob123' },
+            { email: 'carol@trustvault.demo', password: 'carol123' },
+            { email: 'partner@external.demo', password: 'partner123' }
+          ]; %>
+          <% demoAccounts.forEach(function(acc) { %>
+            <button
+              type="button"
+              class="demo-account-row"
+              data-demo-email="<%= acc.email %>"
+              data-demo-password="<%= acc.password %>"
+            >
+              <span class="demo-account-email">
+                <span class="demo-user-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor">
+                    <path d="M12 12c2.7 0 5-2.3 5-5s-2.3-5-5-5-5 2.3-5 5 2.3 5 5 5zm0 2c-3.3 0-10 1.7-10 5v3h20v-3c0-3.3-6.7-5-10-5z"/>
+                  </svg>
+                </span>
+                <span><%= acc.email %></span>
+              </span>
+              <span class="demo-password-pill">Password: <%= acc.password %></span>
+            </button>
+          <% }); %>
+        </div>
+      </div>
+
       <div id="auth-error" class="alert alert-error <%= error ? 'show' : '' %>">
         <%= error || '' %>
       </div>

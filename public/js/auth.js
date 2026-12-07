@@ -23,6 +23,27 @@
     });
   });
 
+  // Expand/collapse Demo Accounts panel and click-to-autofill credentials
+  const demoPanel = document.getElementById('demo-panel');
+  const demoToggle = document.getElementById('demo-panel-toggle');
+  if (demoPanel && demoToggle) {
+    demoToggle.addEventListener('click', () => {
+      const isCollapsed = demoPanel.classList.toggle('collapsed');
+      demoToggle.setAttribute('aria-expanded', isCollapsed ? 'false' : 'true');
+    });
+  }
+
+  document.querySelectorAll('.demo-account-row').forEach((row) => {
+    row.addEventListener('click', () => {
+      const emailInput = document.getElementById('email');
+      const passwordInput = document.getElementById('password');
+      const submitBtn = document.getElementById('login-submit');
+      if (emailInput) emailInput.value = row.getAttribute('data-demo-email') || '';
+      if (passwordInput) passwordInput.value = row.getAttribute('data-demo-password') || '';
+      if (submitBtn) submitBtn.focus();
+    });
+  });
+
   const loginForm = document.getElementById('login-form');
   if (loginForm) {
     loginForm.addEventListener('submit', async (e) => {
