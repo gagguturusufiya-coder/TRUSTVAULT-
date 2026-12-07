@@ -6,8 +6,8 @@ TrustVault is a security-focused document-sharing web application built with Nod
 
 ## Features
 
-- **Accounts & Authentication**: Email/password signup and login (`bcrypt` cost 12), optional Google OAuth 2.0 sign-in, server-side sessions (`express-session` + `FirestoreSessionStore`), session regeneration on login/signup, and idempotent admin seeding via environment variables.
-- **Private-by-Default Document Storage**: Files uploaded via Multer `memoryStorage` (10 MB max) with extension + MIME-type allowlist validation and stored in private Firebase Storage under `private-docs/<uuid>.<ext>`.
+- **Accounts, Profile & Authentication**: Email/password signup and login (`bcrypt` cost 12), public Google OAuth 2.0 sign-in, server-side sessions (`express-session` + `FirestoreSessionStore`), session regeneration on login/signup, idempotent admin seeding via environment variables, and an interactive **Profile** page with name/username editing and magic-byte-verified avatar uploads (5 MB limit).
+- **Private-by-Default Document Storage**: Files uploaded via Multer `memoryStorage` (10 MB max, allowlist: PDF, DOC, DOCX, TXT, XLS, XLSX, PPT, PPTX, PNG, JPG, JPEG) and stored privately in Firebase Storage (Blaze plan) or private 512 KB chunked Firestore storage (`fileChunks`, Spark free plan)—never on local disk or public URLs.
 - **Granular Sharing & Immediate Revocation**: Owners share one document per target user (`view` or `download` level, enforced by deterministic `shares` document ID `${documentId}_${userId}`). Revocation marks `status: 'revoked'` + `revokedAt` and takes effect immediately on the next request.
 - **Centralized Policy Gate (`authorize`)**: Every `/view`, `/download`, `/share`, `/revoke`, and `/delete` route calls `services/policy.js` (`authorize(user, doc, action)`). Unshared documents return `404` so document existence is not leaked.
 - **Tamper-Evident Audit Trail**: Append-only `auditLogs` collection with application-layer mutation/deletion rejection, protected `AuditHead` (`auditHeads`) chain head, Firestore ACID transactions (`db.runTransaction`) preventing concurrent chain forks across multiple instances, SHA-256 hash chaining (`GENESIS` -> `prevHash` -> `hash`), owner-scoped audit viewing, and admin-only chain verification (`GET /api/admin/audit/verify` and `GET /api/audit/verify`).
@@ -21,15 +21,15 @@ TrustVault is a security-focused document-sharing web application built with Nod
 - **Database & File Storage**: Firebase Cloud Firestore + Firebase Storage (`firebase-admin`)
 - **Sessions & Auth**: `express-session`, `FirestoreSessionStore`, `bcrypt`, `passport`, `passport-google-oauth20`
 - **Security & Validation**: `helmet`, `cors`, `express-rate-limit`, `express-mongo-sanitize`, `zod`, custom session-backed CSRF middleware
-- **UI**: Server-rendered EJS templates + external CSS/JS (`public/`)
+- **UI**: Server-rendered EJS templates + CSP-safe external CSS/JS (`public/`) with a Purple, Blue, Navy Blue, Gray, and White enterprise dashboard theme (collapsible sidebar, summary stat cards, search/filter/sort, Grid/List view toggle, upload progress bar, Share/Preview/History modals, and Profile management).
 - **Testing**: Jest + Supertest (with in-memory Firestore/Storage adapter in `NODE_ENV=test`)
 
 ```text
 trustvault/
 ├── .github/workflows/ci.yml   # GitHub Actions CI
 ├── config/
-│   ├── db.js                  # Mongoose connection + GridFSBucket
 │   ├── env.js                 # Zod environment validation (fail-fast)
+│   ├── firebase.js            # Firebase Admin SDK + in-memory test adapter + toDate()
 │   ├── passport.js            # Google OAuth 2.0 strategy
 │   └── seedAdmin.js           # Idempotent admin seeding
 ├── middleware/
@@ -39,22 +39,25 @@ trustvault/
 │   ├── rateLimit.js           # Auth & API rate limiters
 │   └── upload.js              # Multer memoryStorage + MIME/ext/size validation
 ├── models/
-│   ├── AuditLog.js            # Append-only audit schema + pre-hooks
-│   ├── Document.js            # Document metadata schema
-│   ├── Share.js               # Unique (documentId, userId) share schema
-│   └── User.js                # User schema
-├── public/                    # Static UI CSS & CSP-safe JS only
+│   ├── AuditHead.js           # Protected audit-chain head
+│   ├── AuditLog.js            # Append-only audit log model
+│   ├── Document.js            # Document metadata model
+│   ├── Share.js               # Unique (documentId, userId) share model
+│   └── User.js                # User & profile/avatar model
+├── public/                    # Static UI CSS (CSS variables) & CSP-safe JS only
 ├── routes/
 │   ├── audit.js               # GET /api/audit, GET /api/audit/verify
-│   ├── auth.js                # Signup, login, logout, Google OAuth, CSRF
-│   ├── docs.js                # Upload, list, view, download, share, revoke, delete
-│   └── pages.js               # EJS page routes
+│   ├── auth.js                # Register, signup, login, logout, Google OAuth, CSRF
+│   ├── docs.js                # Upload, list, view, download, share, revoke, delete, doc audit
+│   ├── pages.js               # EJS page routes (/dashboard, /documents, /shared, /audit, /profile)
+│   └── profile.js             # GET/PUT /api/profile, POST/GET /api/profile/avatar
 ├── services/
-│   ├── auditService.js        # SHA-256 hash chain & verification
+│   ├── auditService.js        # Firestore ACID transaction SHA-256 hash chain & verification
 │   ├── policy.js              # Centralized authorize(user, doc, action)
-│   └── storageService.js      # GridFS stream & delete helpers
-├── tests/                     # Jest + Supertest suites
-├── views/                     # EJS templates (login, signup, dashboard, audit)
+│   ├── sessionStore.js        # FirestoreSessionStore for express-session
+│   └── storageService.js      # Firebase Storage & Firestore chunked storage helpers
+├── tests/                     # 7 Jest + Supertest suites (51 tests)
+├── views/                     # EJS templates (login, signup, dashboard, documents, shared, audit, profile)
 ├── app.js                     # Express app factory
 └── server.js                  # Entrypoint
 ```
@@ -63,7 +66,7 @@ trustvault/
 
 ## Prerequisites & Local Setup
 
-1. **Prerequisites**: Node.js 20+ (LTS) and a MongoDB Atlas cluster (or local MongoDB).
+1. **Prerequisites**: Node.js 20+ (LTS) and a Firebase project with **Cloud Firestore** enabled (and **Firebase Storage** if on the Blaze plan).
 2. **Install dependencies**:
    ```bash
    npm install
@@ -143,22 +146,24 @@ Tests run against `mongodb-memory-server` (no external MongoDB required):
 npm test
 ```
 
-Test suites (41 tests total; see [SECURITY_TEST_PLAN.md](SECURITY_TEST_PLAN.md) for scenario mapping):
-- `tests/health.test.js` — Environment validation (`MAX_FILE_SIZE`, `CORS_ORIGIN`), `/health`, GridFS initialization, safe 404s
-- `tests/auth.test.js` — Bcrypt hashing, `/register` & `/signup`, login/logout, session regeneration, session expiration, Google OAuth, NoSQL sanitization, rate limiting
+Test suites (51 tests total; see [SECURITY_TEST_PLAN.md](SECURITY_TEST_PLAN.md) for scenario mapping):
+- `tests/health.test.js` — Environment validation (`MAX_FILE_SIZE`, `CORS_ORIGIN`, Spark-plan fallback), `/health`, storage initialization, safe 404s
+- `tests/auth.test.js` — Bcrypt hashing, `/register` & `/signup`, login/logout, session regeneration, session expiration, Firestore `Timestamp` handling, Google OAuth, NoSQL sanitization, rate limiting
 - `tests/gates.test.js` — Security gates G1–G4, `/api/documents/*`, active/revoked `Share` status, immediate revocation
-- `tests/hardening.test.js` — Upload size/extension/MIME validation, filename sanitization, CSRF checks
-- `tests/audit.test.js` — Hash chain, `AuditHead` tail-truncation detection, append-only hooks, tamper detection, concurrency/E11000 retries, `/api/documents/:id/audit`, `/api/admin/audit/verify`
-- `tests/ui.test.js` — EJS views, sidebar navigation, summary cards, search/filter, modals, `/profile`, admin verify button
+- `tests/hardening.test.js` — Upload size/extension/MIME validation, filename sanitization, CSRF checks, multi-chunk Firestore fallback, `STORAGE_BACKEND=firebase` 503 handling
+- `tests/audit.test.js` — Hash chain, `AuditHead` tail-truncation detection, append-only enforcement, tamper detection, Firestore transaction concurrency, `/api/documents/:id/audit`, `/api/admin/audit/verify`
+- `tests/ui.test.js` — EJS views, sidebar navigation, summary cards, `/documents`, `/shared`, `/profile`, search/filter, modals, admin verify button
+- `tests/profile.test.js` — Profile auth, `PUT /api/profile` (name/username updates, role/email spoofing protection, cross-user isolation), and `POST/GET /api/profile/avatar` (5 MB limit, magic-byte validation, audit chain integrity)
 
 ---
 
 ## API Endpoints
 
 - **Auth**: `POST /api/auth/register`, `POST /api/auth/signup`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`, `GET /api/auth/csrf`, `GET /api/auth/google`, `GET /api/auth/google/callback`
+- **Profile**: `GET /api/profile`, `PUT /api/profile`, `POST /api/profile/avatar`, `GET /api/profile/avatar`
 - **Documents & Sharing**: `POST /api/documents/upload` (and `POST /api/docs`), `GET /api/documents/mine`, `GET /api/documents/shared` (and `GET /api/docs`), `GET /api/documents/:id/view`, `GET /api/documents/:id/download`, `DELETE /api/documents/:id`, `POST /api/documents/:id/share`, `GET /api/documents/:id/shares`, `DELETE /api/documents/:id/shares/:shareId` (and `DELETE /api/docs/:id/share/:userId`)
 - **Audit**: `GET /api/documents/:id/audit`, `GET /api/audit`, `GET /api/admin/audit/verify` (and `GET /api/audit/verify`)
-- **Pages**: `/login`, `/signup`, `/dashboard`, `/audit`, `/profile`
+- **Pages**: `/login`, `/signup`, `/dashboard`, `/documents`, `/shared`, `/audit`, `/profile`
 
 ---
 

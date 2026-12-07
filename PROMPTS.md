@@ -62,3 +62,21 @@
 - **What the AI got wrong**: None during migration; all 42 tests across 6 suites passed on the first run after migrating models, session store, storage, audit transactions, and test harness.
 - **How I caught it**: Verified via `npm test`.
 - **What I changed**: Replaced `mongoose`, `connect-mongo`, and `mongodb-memory-server` with `firebase-admin`, `FirestoreSessionStore`, Firestore ACID transactions for `AuditLog`/`AuditHead`, and Firebase Storage for private document blobs.
+
+## Entry 10 — Live Cloud Firestore `Timestamp`, Index & Spark-Plan Fixes
+- **Prompt**: Fix live startup and runtime errors when connecting to Cloud Firestore on the Spark plan (`FIREBASE_STORAGE_BUCKET` missing, `Invalid or missing CSRF token`, `Google sign-in failed`, and `FAILED_PRECONDITION: The query requires an index`).
+- **What the AI got wrong**:
+  1. `config/firebase.js` used `admin.apps.length` instead of `firebase-admin/app` `getApps()`, causing `TypeError: Cannot read properties of undefined (reading 'length')`.
+  2. `FirestoreSessionStore.get()` and models assumed Firestore returned JS `Date` objects instead of `Timestamp` objects with `.toDate()`, causing sessions to immediately expire as `NaN`.
+  3. `Document.findByOwner`, `Share.findActiveBy*`, and `AuditLog.findUploadDocIdsByActor` combined `.where()` + `.orderBy()` or multiple `.where()` clauses, triggering Firestore `FAILED_PRECONDITION` composite-index errors.
+- **How I caught it**: Running `node server.js` against live Cloud Firestore surfaced each error in the server logs and browser flows.
+- **What I changed**:
+  - Made `FIREBASE_STORAGE_BUCKET` optional with a private 512 KB chunked Firestore storage fallback (`fileChunks`) and switched to `firebase-admin` v13 modular imports.
+  - Added `toDate()` in `config/firebase.js` and a regression test in `tests/auth.test.js`.
+  - Switched all Firestore queries to single-field `.where()` queries with in-memory filtering/sorting.
+
+## Entry 11 — Enterprise UI Redesign, Profile Edit/Avatar Upload & Purple-Blue-Navy Theme
+- **Prompt**: Redesign the UI into an enterprise SaaS dashboard (collapsible sidebar, topbar, 4 real-data stat cards, Recent Activity, dedicated `/documents` and `/shared` pages, Audit filters/pagination, Profile Edit + native File Explorer avatar upload with 5 MB & magic-byte validation, and Purple/Blue/Navy/Gray/White CSS variables).
+- **What the AI got wrong**: Running all 7 Jest suites hit `Committing semi space failed` on Windows due to low `C:` pagefile space until bounded with `--max-semi-space-size=16`.
+- **How I caught it**: Observed V8 allocation failure in Jest output and verified with `node --max-semi-space-size=16 ./node_modules/jest/bin/jest.js --runInBand`.
+- **What I changed**: Added `routes/profile.js`, `public/js/profile.js`, `views/documents.ejs`, `views/shared.ejs`, `tests/profile.test.js`, and CSS variables in `public/css/styles.css`; all 51 tests across 7 suites pass.
