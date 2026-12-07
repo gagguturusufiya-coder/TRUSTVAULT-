@@ -1,28 +1,28 @@
 # TrustVault
 
-TrustVault is a security-focused document-sharing web application built with Node.js, Express, MongoDB Atlas, GridFS, and EJS. Every document operation is gated by a single centralized server-side authorization policy, files are stored privately in MongoDB GridFS (never on local disk), and all security-relevant actions are recorded in a tamper-evident, SHA-256 hash-chained audit log.
+TrustVault is a security-focused document-sharing web application built with Node.js, Express, Firebase (Cloud Firestore + Firebase Storage via `firebase-admin`), and EJS. Every document operation is gated by a single centralized server-side authorization policy, files are stored privately in Firebase Storage (never on local disk or public URLs), and all security-relevant actions are recorded in a tamper-evident, SHA-256 hash-chained audit log.
 
 ---
 
 ## Features
 
-- **Accounts & Authentication**: Email/password signup and login (`bcrypt` cost 12), optional Google OAuth 2.0 sign-in, server-side sessions (`express-session` + `connect-mongo`), session regeneration on login/signup, and idempotent admin seeding via environment variables.
-- **Private-by-Default Document Storage**: Files uploaded via Multer `memoryStorage` (10 MB max) with extension + MIME-type allowlist validation and stored in MongoDB GridFS (`uploads` bucket).
-- **Granular Sharing & Immediate Revocation**: Owners share one document per target user (`view` or `download` level, enforced by a unique compound index `{ documentId, userId }`). Revocation deletes the `Share` record and takes effect immediately on the next request.
+- **Accounts & Authentication**: Email/password signup and login (`bcrypt` cost 12), optional Google OAuth 2.0 sign-in, server-side sessions (`express-session` + `FirestoreSessionStore`), session regeneration on login/signup, and idempotent admin seeding via environment variables.
+- **Private-by-Default Document Storage**: Files uploaded via Multer `memoryStorage` (10 MB max) with extension + MIME-type allowlist validation and stored in private Firebase Storage under `private-docs/<uuid>.<ext>`.
+- **Granular Sharing & Immediate Revocation**: Owners share one document per target user (`view` or `download` level, enforced by deterministic `shares` document ID `${documentId}_${userId}`). Revocation marks `status: 'revoked'` + `revokedAt` and takes effect immediately on the next request.
 - **Centralized Policy Gate (`authorize`)**: Every `/view`, `/download`, `/share`, `/revoke`, and `/delete` route calls `services/policy.js` (`authorize(user, doc, action)`). Unshared documents return `404` so document existence is not leaked.
-- **Tamper-Evident Audit Trail**: Append-only `auditlogs` collection with Mongoose mutation-blocking hooks, protected `AuditHead` (`auditheads`) chain head, multi-instance concurrency-safe `seq` + `E11000` retry, SHA-256 hash chaining (`GENESIS` -> `prevHash` -> `hash`), owner-scoped audit viewing, and admin-only chain verification (`GET /api/admin/audit/verify` and `GET /api/audit/verify`).
-- **Hardening**: Helmet security headers (strict `script-src 'self'` CSP), session-backed synchronizer-token CSRF protection, `express-mongo-sanitize` NoSQL injection filtering, rate limiting on auth and API routes, and sanitized error responses with no stack traces.
+- **Tamper-Evident Audit Trail**: Append-only `auditLogs` collection with application-layer mutation/deletion rejection, protected `AuditHead` (`auditHeads`) chain head, Firestore ACID transactions (`db.runTransaction`) preventing concurrent chain forks across multiple instances, SHA-256 hash chaining (`GENESIS` -> `prevHash` -> `hash`), owner-scoped audit viewing, and admin-only chain verification (`GET /api/admin/audit/verify` and `GET /api/audit/verify`).
+- **Hardening**: Helmet security headers (strict `script-src 'self'` CSP), session-backed synchronizer-token CSRF protection, `express-mongo-sanitize` key filtering, rate limiting on auth and API routes, and sanitized error responses with no stack traces.
 
 ---
 
 ## Tech Stack & Architecture
 
 - **Runtime**: Node.js (LTS) + Express 4
-- **Database & File Storage**: MongoDB Atlas + Mongoose 8 + MongoDB GridFS
-- **Sessions & Auth**: `express-session`, `connect-mongo`, `bcrypt`, `passport`, `passport-google-oauth20`
-- **Security & Validation**: `helmet`, `express-rate-limit`, `express-mongo-sanitize`, `zod`, custom session-backed CSRF middleware
+- **Database & File Storage**: Firebase Cloud Firestore + Firebase Storage (`firebase-admin`)
+- **Sessions & Auth**: `express-session`, `FirestoreSessionStore`, `bcrypt`, `passport`, `passport-google-oauth20`
+- **Security & Validation**: `helmet`, `cors`, `express-rate-limit`, `express-mongo-sanitize`, `zod`, custom session-backed CSRF middleware
 - **UI**: Server-rendered EJS templates + external CSS/JS (`public/`)
-- **Testing**: Jest + Supertest + `mongodb-memory-server`
+- **Testing**: Jest + Supertest (with in-memory Firestore/Storage adapter in `NODE_ENV=test`)
 
 ```text
 trustvault/
@@ -90,7 +90,10 @@ trustvault/
 | --- | --- | --- |
 | `PORT` | No (default `3000`) | HTTP listen port |
 | `NODE_ENV` | No (default `development`) | `development`, `production`, or `test` |
-| `MONGODB_URI` | Yes (non-test) | MongoDB Atlas connection string |
+| `FIREBASE_PROJECT_ID` | Yes (non-test) | Firebase project ID |
+| `FIREBASE_CLIENT_EMAIL` | Yes (non-test) | Firebase service account `client_email` |
+| `FIREBASE_PRIVATE_KEY` | Yes (non-test) | Firebase service account `private_key` (with `\n` escaped) |
+| `FIREBASE_STORAGE_BUCKET` | Yes (non-test) | Firebase Storage bucket name (e.g. `<project-id>.appspot.com`) |
 | `SESSION_SECRET` | Yes | 32+ char random secret in production (no placeholder allowed) |
 | `ADMIN_USERNAME` | No (default `admin`) | Seeded admin username |
 | `ADMIN_EMAIL` | Optional | Seeded admin email |
@@ -103,14 +106,15 @@ trustvault/
 
 ---
 
-## MongoDB Atlas & Least-Privilege Database User
+## Firebase Project, IAM & Security Rules Setup
 
-1. Create a free/shared cluster in **MongoDB Atlas**.
-2. Under **Database Access**, create a dedicated database user for TrustVault following the **principle of least privilege**:
-   - Grant **only** `readWrite` on the `trustvault` database (for example, role `readWrite@trustvault`).
-   - Do **not** grant `atlasAdmin`, `dbAdminAnyDatabase`, `userAdminAnyDatabase`, or `clusterAdmin`.
-   - With `readWrite` on `trustvault`, the application can read/write `users`, `documents`, `shares`, `sessions`, `auditlogs`, and `uploads.files`/`uploads.chunks`, while being unable to drop databases or manage Atlas users.
-3. Under **Network Access**, restrict IP access to your local IP (for dev) or your Render/Railway outbound IPs.
+1. Create a project in the [Firebase Console](https://console.firebase.google.com/) and enable **Cloud Firestore** and **Firebase Storage**.
+2. **Lock down client SDK access** (all reads/writes go exclusively through the Express backend via `firebase-admin`):
+   - Firestore Rules: `allow read, write: if false;`
+   - Storage Rules: `allow read, write: if false;`
+3. **Least-Privilege Service Account**:
+   - In Google Cloud IAM, create a dedicated service account for TrustVault with **Cloud Datastore User** (`roles/datastore.user`) and **Storage Object Admin** (`roles/storage.objectAdmin`, scoped to your bucket) — do not grant `Editor` or `Owner`.
+   - Generate a JSON key and copy `project_id`, `client_email`, and `private_key` into `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, and `FIREBASE_PRIVATE_KEY` in `.env` (never commit the JSON key or `.env`).
 
 ---
 

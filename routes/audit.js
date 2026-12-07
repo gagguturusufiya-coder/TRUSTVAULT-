@@ -3,6 +3,7 @@ const { AuditLog } = require('../models/AuditLog');
 const Document = require('../models/Document');
 const { requireAuth, requireAdmin } = require('../middleware/auth');
 const { verifyAuditChain } = require('../services/auditService');
+const { enrichUsersForLogs } = require('./docs');
 
 function createAuditRouter() {
   const router = express.Router();
@@ -11,33 +12,20 @@ function createAuditRouter() {
   // Admins see all audit entries.
   router.get('/', requireAuth, async (req, res, next) => {
     try {
-      let query = {};
-
-      if (req.user.role !== 'admin') {
-        const ownedDocs = await Document.find({ ownerId: req.user._id }).select('_id').lean();
-        const uploadedLogs = await AuditLog.find({
-          actor: req.user._id,
-          action: 'upload',
-          documentId: { $ne: null },
-        })
-          .select('documentId')
-          .lean();
-
-        const docIds = [
-          ...ownedDocs.map((d) => d._id),
-          ...uploadedLogs.map((l) => l.documentId),
-        ];
-
-        query = { documentId: { $in: docIds } };
+      let rawLogs;
+      if (req.user.role === 'admin') {
+        rawLogs = await AuditLog.findRecent(200);
+      } else {
+        const ownedDocs = await Document.findByOwner(req.user.id);
+        const uploadedDocIds = await AuditLog.findUploadDocIdsByActor(req.user.id);
+        const docIds = Array.from(
+          new Set([...ownedDocs.map((d) => d.id), ...uploadedDocIds])
+        );
+        rawLogs = await AuditLog.findByDocIds(docIds, 200);
       }
 
-      const logs = await AuditLog.find(query)
-        .sort({ seq: -1 })
-        .limit(200)
-        .populate('actor', 'username email')
-        .populate('targetUser', 'username email');
-
-      return res.json({ logs: logs.map((l) => l.toJSON()) });
+      const logs = await enrichUsersForLogs(rawLogs);
+      return res.json({ logs });
     } catch (err) {
       return next(err);
     }

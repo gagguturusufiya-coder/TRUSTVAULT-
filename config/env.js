@@ -12,7 +12,10 @@ const envSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
     PORT: z.coerce.number().int().min(1).max(65535).default(3000),
-    MONGODB_URI: z.string().trim().optional(),
+    FIREBASE_PROJECT_ID: z.string().trim().optional().or(z.literal('')),
+    FIREBASE_CLIENT_EMAIL: z.string().trim().optional().or(z.literal('')),
+    FIREBASE_PRIVATE_KEY: z.string().optional().or(z.literal('')),
+    FIREBASE_STORAGE_BUCKET: z.string().trim().optional().or(z.literal('')),
     SESSION_SECRET: z.string().min(1, 'SESSION_SECRET is required'),
     ADMIN_USERNAME: z.string().trim().min(2).max(50).default('admin'),
     ADMIN_EMAIL: z.string().trim().email().optional().or(z.literal('')),
@@ -35,13 +38,36 @@ const envSchema = z
     CORS_ORIGIN: z.string().trim().optional().or(z.literal('')),
   })
   .superRefine((data, ctx) => {
-    // Require MongoDB URI outside of test runs (tests use mongodb-memory-server).
-    if (data.NODE_ENV !== 'test' && !data.MONGODB_URI) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['MONGODB_URI'],
-        message: 'MONGODB_URI is required outside test environment',
-      });
+    // Require Firebase Admin credentials outside test environment.
+    if (data.NODE_ENV !== 'test') {
+      if (!data.FIREBASE_PROJECT_ID) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['FIREBASE_PROJECT_ID'],
+          message: 'FIREBASE_PROJECT_ID is required outside test environment',
+        });
+      }
+      if (!data.FIREBASE_CLIENT_EMAIL) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['FIREBASE_CLIENT_EMAIL'],
+          message: 'FIREBASE_CLIENT_EMAIL is required outside test environment',
+        });
+      }
+      if (!data.FIREBASE_PRIVATE_KEY) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['FIREBASE_PRIVATE_KEY'],
+          message: 'FIREBASE_PRIVATE_KEY is required outside test environment',
+        });
+      }
+      if (!data.FIREBASE_STORAGE_BUCKET) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['FIREBASE_STORAGE_BUCKET'],
+          message: 'FIREBASE_STORAGE_BUCKET is required outside test environment',
+        });
+      }
     }
 
     // Enforce strong session secret in production and block placeholder values.
@@ -118,6 +144,9 @@ function validateEnv(rawEnv = process.env) {
 
   return {
     ...env,
+    FIREBASE_PRIVATE_KEY: env.FIREBASE_PRIVATE_KEY
+      ? env.FIREBASE_PRIVATE_KEY.replace(/\\n/g, '\n')
+      : '',
     MAX_UPLOAD_BYTES: maxUploadBytes,
     MAX_FILE_SIZE: maxUploadBytes,
     corsOrigins,

@@ -15,22 +15,20 @@ async function seedAdmin(env) {
   const email = env.ADMIN_EMAIL.trim().toLowerCase();
   const username = (env.ADMIN_USERNAME || 'admin').trim().toLowerCase();
 
-  const existing = await User.findOne({ email });
+  const existing = await User.findByEmail(email);
   if (existing) {
-    // Do not silently overwrite an existing user's password or role.
     return existing;
   }
 
   const passwordHash = await bcrypt.hash(env.ADMIN_PASSWORD, BCRYPT_ROUNDS);
-  const admin = await User.create({
+  return User.create({
+    name: username,
     username,
     email,
     passwordHash,
     authProvider: 'local',
     role: 'admin',
   });
-
-  return admin;
 }
 
 module.exports = { seedAdmin, BCRYPT_ROUNDS };

@@ -2,9 +2,9 @@ const request = require('supertest');
 const { createApp } = require('../app');
 const { validateEnv, resetEnvCache } = require('../config/env');
 const { setupTestDB, teardownTestDB } = require('./setup');
-const { getBucket } = require('../config/db');
+const { getBucket } = require('../config/firebase');
 
-describe('Milestone 1: Scaffold, Env Validation, DB & Error Handling', () => {
+describe('Scaffold, Env Validation, Firebase & Error Handling', () => {
   beforeAll(async () => {
     await setupTestDB();
   });
@@ -28,26 +28,39 @@ describe('Milestone 1: Scaffold, Env Validation, DB & Error Handling', () => {
     expect(JSON.stringify(res.body)).not.toContain('Error:');
   });
 
-  test('GridFSBucket is initialized after DB connection', () => {
+  test('Firebase Storage bucket is initialized', () => {
     const bucket = getBucket();
     expect(bucket).toBeDefined();
-    expect(bucket.s.options.bucketName).toBe('uploads');
+    expect(typeof bucket.file).toBe('function');
   });
 
-  test('validateEnv fails safely when SESSION_SECRET is missing', () => {
+  test('validateEnv fails safely when SESSION_SECRET or Firebase config is missing', () => {
     expect(() =>
       validateEnv({
         NODE_ENV: 'production',
-        MONGODB_URI: 'mongodb://localhost:27017/tv',
+        FIREBASE_PROJECT_ID: 'proj',
+        FIREBASE_CLIENT_EMAIL: 'sa@proj.iam.gserviceaccount.com',
+        FIREBASE_PRIVATE_KEY: 'key',
+        FIREBASE_STORAGE_BUCKET: 'proj.appspot.com',
       })
     ).toThrow(/Invalid environment configuration/);
+
+    expect(() =>
+      validateEnv({
+        NODE_ENV: 'production',
+        SESSION_SECRET: 'a-very-long-production-session-secret-32-chars',
+      })
+    ).toThrow(/FIREBASE_PROJECT_ID/);
   });
 
   test('validateEnv fails when SESSION_SECRET is too short or placeholder in production', () => {
     expect(() =>
       validateEnv({
         NODE_ENV: 'production',
-        MONGODB_URI: 'mongodb://localhost:27017/tv',
+        FIREBASE_PROJECT_ID: 'proj',
+        FIREBASE_CLIENT_EMAIL: 'sa@proj.iam.gserviceaccount.com',
+        FIREBASE_PRIVATE_KEY: 'key',
+        FIREBASE_STORAGE_BUCKET: 'proj.appspot.com',
         SESSION_SECRET: 'replace-with-at-least-32-char-random-secret',
       })
     ).toThrow(/placeholder/);
@@ -57,7 +70,10 @@ describe('Milestone 1: Scaffold, Env Validation, DB & Error Handling', () => {
     expect(() =>
       validateEnv({
         NODE_ENV: 'development',
-        MONGODB_URI: 'mongodb://localhost:27017/tv',
+        FIREBASE_PROJECT_ID: 'proj',
+        FIREBASE_CLIENT_EMAIL: 'sa@proj.iam.gserviceaccount.com',
+        FIREBASE_PRIVATE_KEY: 'key',
+        FIREBASE_STORAGE_BUCKET: 'proj.appspot.com',
         SESSION_SECRET: 'dev-secret-at-least-16-chars',
         GOOGLE_CLIENT_ID: 'only-id',
       })

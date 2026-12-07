@@ -47,7 +47,7 @@ function establishAuthenticatedSession(req, user) {
   return new Promise((resolve, reject) => {
     req.session.regenerate((err) => {
       if (err) return reject(err);
-      req.session.userId = user._id.toString();
+      req.session.userId = user.id;
       req.session.role = user.role;
       req.session.csrfToken = crypto.randomBytes(32).toString('hex');
       req.session.save((saveErr) => {
@@ -60,7 +60,7 @@ function establishAuthenticatedSession(req, user) {
 
 function serializeUser(user) {
   return {
-    id: user._id.toString(),
+    id: user.id,
     name: user.name || user.username,
     username: user.username,
     email: user.email,
@@ -75,7 +75,7 @@ async function resolveUniqueUsername(preferred) {
       .toLowerCase()
       .slice(0, 36) || 'user';
   let candidate = base.length >= 2 ? base : `user-${crypto.randomBytes(2).toString('hex')}`;
-  const exists = await User.findOne({ username: candidate });
+  const exists = await User.findByUsername(candidate);
   if (exists) {
     candidate = `${base.slice(0, 30)}-${crypto.randomBytes(3).toString('hex')}`;
   }
@@ -108,8 +108,9 @@ function createAuthRouter() {
         : await resolveUniqueUsername(displayName || email.split('@')[0]);
       const { password } = parsed.data;
 
-      const existing = await User.findOne({ $or: [{ email }, { username }] });
-      if (existing) {
+      const existingByEmail = await User.findByEmail(email);
+      const existingByUsername = await User.findByUsername(username);
+      if (existingByEmail || existingByUsername) {
         return res.status(409).json({ error: 'An account with that email or username already exists' });
       }
 
@@ -145,14 +146,14 @@ function createAuthRouter() {
       const email = parsed.data.email.toLowerCase();
       const { password } = parsed.data;
 
-      const user = await User.findOne({ email });
+      const user = await User.findByEmail(email);
       const hashToCheck = user && user.passwordHash ? user.passwordHash : DUMMY_BCRYPT_HASH;
       const passwordMatches = await bcrypt.compare(password, hashToCheck);
 
       // Generic error prevents user enumeration and hides whether account is Google-only.
       if (!user || !user.passwordHash || !passwordMatches) {
         await recordAudit({
-          actor: user ? user._id : null,
+          actor: user ? user.id : null,
           action: 'denied',
           ip: getClientIp(req),
         });
@@ -161,7 +162,7 @@ function createAuthRouter() {
 
       await establishAuthenticatedSession(req, user);
       await recordAudit({
-        actor: user._id,
+        actor: user.id,
         action: 'login',
         ip: getClientIp(req),
       });
@@ -174,7 +175,7 @@ function createAuthRouter() {
   router.post('/logout', requireAuth, csrfProtection, async (req, res, next) => {
     try {
       await recordAudit({
-        actor: req.user._id,
+        actor: req.user.id,
         action: 'logout',
         ip: getClientIp(req),
       });
@@ -220,7 +221,7 @@ function createAuthRouter() {
         try {
           await establishAuthenticatedSession(req, user);
           await recordAudit({
-            actor: user._id,
+            actor: user.id,
             action: 'login',
             ip: getClientIp(req),
           });

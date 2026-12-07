@@ -1,6 +1,6 @@
 const request = require('supertest');
-const mongoose = require('mongoose');
 const { createApp } = require('../app');
+const { getDb } = require('../config/firebase');
 const { AuditLog } = require('../models/AuditLog');
 const { AuditHead } = require('../models/AuditHead');
 const { seedAdmin } = require('../config/seedAdmin');
@@ -35,7 +35,7 @@ async function loginAndGetAgent(app, { email, password }) {
   return { agent, csrf: nextCsrf, user: res.body.user };
 }
 
-describe('Milestone 4: Tamper-Evident Audit Trail (G5)', () => {
+describe('Tamper-Evident Audit Trail (G5, Firestore Transactions)', () => {
   beforeAll(async () => {
     await setupTestDB();
   });
@@ -105,7 +105,7 @@ describe('Milestone 4: Tamper-Evident Audit Trail (G5)', () => {
     // 9: logout
     await alice.agent.post('/api/auth/logout').set('x-csrf-token', alice.csrf);
 
-    const entries = await AuditLog.find().sort({ seq: 1 }).lean();
+    const entries = await AuditLog.findAllOrderedAsc();
     expect(entries.map((e) => e.action)).toEqual([
       'login',
       'denied',
@@ -131,9 +131,9 @@ describe('Milestone 4: Tamper-Evident Audit Trail (G5)', () => {
     });
   });
 
-  test('Append-only enforcement: Mongoose update/delete operations on AuditLog are rejected', async () => {
+  test('Append-only enforcement: update/delete operations on AuditLog and AuditHead are rejected', async () => {
     const entry = await recordAudit({
-      actor: new mongoose.Types.ObjectId(),
+      actor: 'actor-123',
       action: 'login',
       ip: '127.0.0.1',
     });
@@ -153,6 +153,7 @@ describe('Milestone 4: Tamper-Evident Audit Trail (G5)', () => {
     await expect(AuditLog.deleteOne({ _id: entry._id })).rejects.toThrow(/append-only/i);
     await expect(AuditLog.deleteMany({})).rejects.toThrow(/append-only/i);
     await expect(AuditLog.findOneAndDelete({ _id: entry._id })).rejects.toThrow(/append-only/i);
+    await expect(AuditHead.deleteOne({})).rejects.toThrow(/cannot be deleted/i);
   });
 
   test('Tampering detection: modifying or deleting a stored entry breaks /api/audit/verify', async () => {
@@ -170,10 +171,11 @@ describe('Milestone 4: Tamper-Evident Audit Trail (G5)', () => {
     await recordAudit({ actor: admin.user.id, action: 'upload', ip: '127.0.0.1' });
     await recordAudit({ actor: admin.user.id, action: 'view', ip: '127.0.0.1' });
 
-    // Tamper with seq=2 directly at the MongoDB driver level
-    await mongoose.connection.db
-      .collection('auditlogs')
-      .updateOne({ seq: 2 }, { $set: { action: 'delete' } });
+    // Tamper with seq=2 directly at the Firestore driver level
+    await getDb()
+      .collection(AuditLog.COLLECTION)
+      .doc(AuditLog.formatSeqDocId(2))
+      .update({ action: 'delete' });
 
     const verifyTampered = await admin.agent.get('/api/audit/verify');
     expect(verifyTampered.status).toBe(200);
@@ -182,32 +184,19 @@ describe('Milestone 4: Tamper-Evident Audit Trail (G5)', () => {
     expect(verifyTampered.body.reason).toMatch(/tampered/i);
 
     // Deleting a middle entry causes sequence discontinuity detection
-    await mongoose.connection.db.collection('auditlogs').deleteOne({ seq: 2 });
+    await getDb().collection(AuditLog.COLLECTION).doc(AuditLog.formatSeqDocId(2)).delete();
     const verifyGap = await admin.agent.get('/api/audit/verify');
     expect(verifyGap.body.valid).toBe(false);
     expect(verifyGap.body.firstBrokenSeq).toBe(2);
     expect(verifyGap.body.reason).toMatch(/discontinuity/i);
   });
 
-  test('Concurrent audit writes and duplicate seq (E11000) retries maintain an unbroken chain', async () => {
-    // Simulate duplicate-key collision on the first insert attempt (as happens across instances)
-    const realCreate = AuditLog.create.bind(AuditLog);
-    let injectedConflict = false;
-    jest.spyOn(AuditLog, 'create').mockImplementation(async (doc) => {
-      if (!injectedConflict) {
-        injectedConflict = true;
-        const dupErr = new Error('E11000 duplicate key error');
-        dupErr.code = 11000;
-        throw dupErr;
-      }
-      return realCreate(doc);
-    });
-
+  test('Concurrent audit writes via Firestore transactions maintain an unbroken chain', async () => {
     const writes = [];
     for (let i = 0; i < 15; i += 1) {
       writes.push(
         recordAudit({
-          actor: new mongoose.Types.ObjectId(),
+          actor: `actor-${i}`,
           action: 'view',
           ip: `10.0.0.${i}`,
         })
@@ -215,7 +204,6 @@ describe('Milestone 4: Tamper-Evident Audit Trail (G5)', () => {
     }
 
     await Promise.all(writes);
-    expect(injectedConflict).toBe(true);
 
     const verification = await verifyAuditChain();
     expect(verification).toEqual({
@@ -314,14 +302,15 @@ describe('Milestone 4: Tamper-Evident Audit Trail (G5)', () => {
     expect(adminVerify.status).toBe(200);
     expect(adminVerify.body.valid).toBe(true);
 
-    const head = await AuditHead.findById('audit-chain-head').lean();
+    const head = await AuditHead.getHead();
     expect(head).not.toBeNull();
     expect(head.sequenceNumber).toBe(adminVerify.body.totalEntries);
 
-    // Deleting the tail entry directly in MongoDB is caught by AuditHead mismatch
-    await mongoose.connection.db
-      .collection('auditlogs')
-      .deleteOne({ seq: head.sequenceNumber });
+    // Deleting the tail entry directly in Firestore is caught by AuditHead mismatch
+    await getDb()
+      .collection(AuditLog.COLLECTION)
+      .doc(AuditLog.formatSeqDocId(head.sequenceNumber))
+      .delete();
 
     const afterTruncate = await admin.agent.get('/api/admin/audit/verify');
     expect(afterTruncate.body.valid).toBe(false);

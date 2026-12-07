@@ -1,8 +1,6 @@
 const path = require('path');
 const express = require('express');
-const mongoose = require('mongoose');
 const session = require('express-session');
-const { MongoStore } = require('connect-mongo');
 const helmet = require('helmet');
 const cors = require('cors');
 const mongoSanitize = require('express-mongo-sanitize');
@@ -10,6 +8,7 @@ const passport = require('passport');
 
 const { getEnv } = require('./config/env');
 const { configurePassport } = require('./config/passport');
+const { FirestoreSessionStore } = require('./services/sessionStore');
 const { ensureCsrfToken } = require('./middleware/csrf');
 const { createApiLimiter } = require('./middleware/rateLimit');
 const { createAuthRouter } = require('./routes/auth');
@@ -55,31 +54,24 @@ function createApp() {
   app.use(express.json({ limit: '1mb' }));
   app.use(express.urlencoded({ extended: false, limit: '1mb' }));
 
-  // Strip MongoDB operators ($ and .) from user input to prevent NoSQL injection.
+  // Strip dot/dollar operator keys from user input as an extra defense-in-depth layer.
   app.use(mongoSanitize());
 
-  const sessionConfig = {
-    name: 'trustvault.sid',
-    secret: env.SESSION_SECRET,
-    resave: false,
-    saveUninitialized: false,
-    cookie: {
-      httpOnly: true,
-      sameSite: 'lax',
-      secure: env.isProduction,
-      maxAge: 24 * 60 * 60 * 1000, // 24 hours
-    },
-  };
-
-  if (mongoose.connection.readyState === 1) {
-    sessionConfig.store = MongoStore.create({
-      client: mongoose.connection.getClient(),
-      collectionName: 'sessions',
-      ttl: 24 * 60 * 60,
-    });
-  }
-
-  app.use(session(sessionConfig));
+  app.use(
+    session({
+      name: 'trustvault.sid',
+      secret: env.SESSION_SECRET,
+      resave: false,
+      saveUninitialized: false,
+      store: new FirestoreSessionStore({ ttlSeconds: 24 * 60 * 60 }),
+      cookie: {
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: env.isProduction,
+        maxAge: 24 * 60 * 60 * 1000, // 24 hours
+      },
+    })
+  );
 
   configurePassport(env);
   app.use(passport.initialize());

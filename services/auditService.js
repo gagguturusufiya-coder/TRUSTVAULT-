@@ -1,13 +1,9 @@
 const crypto = require('crypto');
+const { getDb } = require('../config/firebase');
 const { AuditLog } = require('../models/AuditLog');
 const { AuditHead } = require('../models/AuditHead');
 
 const GENESIS_HASH = 'GENESIS';
-const MAX_APPEND_RETRIES = 25;
-
-// In-process queue minimizes unnecessary DB collisions within a single instance,
-// while the unique `seq` index + retry loop guarantees safety across multiple instances.
-let inProcessQueue = Promise.resolve();
 
 function getClientIp(req) {
   if (!req) return 'unknown';
@@ -16,17 +12,17 @@ function getClientIp(req) {
 
 /**
  * Deterministic canonical JSON serialization for SHA-256 hashing.
- * Keys are in fixed alphabetical order; ObjectIds are hex strings; Dates are UTC ISO-8601.
+ * Keys are in fixed alphabetical order; IDs are strings; Dates are UTC ISO-8601.
  */
 function canonicalizeEntry(entry) {
   return JSON.stringify({
     action: entry.action,
-    actor: entry.actor ? entry.actor.toString() : null,
-    documentId: entry.documentId ? entry.documentId.toString() : null,
+    actor: entry.actor ? String(entry.actor) : null,
+    documentId: entry.documentId ? String(entry.documentId) : null,
     ip: entry.ip,
     prevHash: entry.prevHash,
     seq: entry.seq,
-    targetUser: entry.targetUser ? entry.targetUser.toString() : null,
+    targetUser: entry.targetUser ? String(entry.targetUser) : null,
     timestamp: new Date(entry.timestamp).toISOString(),
   });
 }
@@ -36,99 +32,62 @@ function computeEntryHash(entry) {
   return crypto.createHash('sha256').update(canonical, 'utf8').digest('hex');
 }
 
-function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
+/**
+ * Record an append-only, hash-chained audit entry using a Firestore ACID transaction.
+ * Atomically reads AuditHead, creates the sequential AuditLog entry, and updates AuditHead
+ * so concurrent writes across multiple server instances cannot fork the chain.
+ */
+async function recordAudit({ actor = null, action, documentId = null, targetUser = null, ip }) {
+  const db = getDb();
+  const headRef = db.collection(AuditHead.COLLECTION).doc(AuditHead.HEAD_DOC_ID);
 
-async function syncAuditHead(seq, hash) {
-  const updated = await AuditHead.findOneAndUpdate(
-    { _id: 'audit-chain-head', sequenceNumber: { $lt: seq } },
-    { $set: { currentHash: hash, sequenceNumber: seq, updatedAt: new Date() } },
-    { new: true }
-  );
-  if (updated) return updated;
+  return db.runTransaction(async (tx) => {
+    const headSnap = await tx.get(headRef);
+    const headData = headSnap.exists ? headSnap.data() : null;
 
-  const existing = await AuditHead.findById('audit-chain-head').lean();
-  if (existing) return existing;
-
-  try {
-    return await AuditHead.create({
-      _id: 'audit-chain-head',
-      currentHash: hash,
-      sequenceNumber: seq,
-      updatedAt: new Date(),
-    });
-  } catch (err) {
-    if (err && err.code === 11000) {
-      return AuditHead.findOneAndUpdate(
-        { _id: 'audit-chain-head', sequenceNumber: { $lt: seq } },
-        { $set: { currentHash: hash, sequenceNumber: seq, updatedAt: new Date() } },
-        { new: true }
-      );
-    }
-    throw err;
-  }
-}
-
-async function appendWithRetry({ actor = null, action, documentId = null, targetUser = null, ip }) {
-  for (let attempt = 0; attempt < MAX_APPEND_RETRIES; attempt += 1) {
-    const lastEntry = await AuditLog.findOne().sort({ seq: -1 }).lean();
-    const seq = lastEntry ? lastEntry.seq + 1 : 1;
-    const prevHash = lastEntry ? lastEntry.hash : GENESIS_HASH;
+    const seq = headData ? headData.sequenceNumber + 1 : 1;
+    const prevHash = headData ? headData.currentHash : GENESIS_HASH;
     const timestamp = new Date();
 
     const entryFields = {
       seq,
-      actor,
+      actor: actor ? String(actor) : null,
       action,
-      documentId,
-      targetUser,
+      documentId: documentId ? String(documentId) : null,
+      targetUser: targetUser ? String(targetUser) : null,
       ip: ip || 'unknown',
       timestamp,
       prevHash,
     };
 
     const hash = computeEntryHash(entryFields);
+    const logRef = db.collection(AuditLog.COLLECTION).doc(AuditLog.formatSeqDocId(seq));
 
-    try {
-      const created = await AuditLog.create({
-        ...entryFields,
-        hash,
-      });
-      await syncAuditHead(seq, hash);
-      return created;
-    } catch (err) {
-      // E11000 duplicate key on `seq`: another concurrent writer (same or remote instance)
-      // claimed this sequence number first. Re-read latest head and retry.
-      if (err && err.code === 11000) {
-        const jitterMs = 2 + Math.floor(Math.random() * 15);
-        await sleep(jitterMs);
-        continue;
-      }
-      throw err;
-    }
-  }
+    tx.create(logRef, {
+      ...entryFields,
+      hash,
+    });
 
-  throw new Error('Failed to append audit log entry after maximum concurrency retries');
+    tx.set(headRef, {
+      currentHash: hash,
+      sequenceNumber: seq,
+      updatedAt: timestamp,
+    });
+
+    return {
+      id: logRef.id,
+      _id: logRef.id,
+      ...entryFields,
+      hash,
+    };
+  });
 }
 
 /**
- * Record an append-only, hash-chained audit entry.
- * Never silently swallows errors.
- */
-function recordAudit(params) {
-  const run = () => appendWithRetry(params);
-  const next = inProcessQueue.then(run, run);
-  // Keep queue alive even if one append rejects.
-  inProcessQueue = next.catch(() => {});
-  return next;
-}
-
-/**
- * Recompute the entire SHA-256 hash chain from seq=1 and report the first broken entry.
+ * Recompute the entire SHA-256 hash chain from seq=1 and verify against AuditHead.
  */
 async function verifyAuditChain() {
-  const entries = await AuditLog.find().sort({ seq: 1 }).lean();
+  const entries = await AuditLog.findAllOrderedAsc();
   const totalEntries = entries.length;
 
   if (totalEntries === 0) {
@@ -174,7 +133,7 @@ async function verifyAuditChain() {
     }
   }
 
-  const head = await AuditHead.findById('audit-chain-head').lean();
+  const head = await AuditHead.getHead();
   if (head) {
     const last = entries[totalEntries - 1];
     if (head.sequenceNumber !== totalEntries || head.currentHash !== last.hash) {

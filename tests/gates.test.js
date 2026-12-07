@@ -1,10 +1,9 @@
 const request = require('supertest');
-const mongoose = require('mongoose');
 const { createApp } = require('../app');
 const Document = require('../models/Document');
 const Share = require('../models/Share');
 const { seedAdmin } = require('../config/seedAdmin');
-const { getBucket } = require('../config/db');
+const { getBucket } = require('../config/firebase');
 const { setupTestDB, clearTestDB, teardownTestDB } = require('./setup');
 
 async function signupAndGetAgent(app, { username, email, password = 'StrongPassword123!' }) {
@@ -31,7 +30,7 @@ async function loginAndGetAgent(app, { email, password }) {
   return { agent, csrf: nextCsrf, user: res.body.user };
 }
 
-describe('Milestone 3: Security Gates G1–G4 (Policy, GridFS, Sharing & Revocation)', () => {
+describe('Security Gates G1–G4 (Policy, Firebase Storage, Sharing & Revocation)', () => {
   beforeAll(async () => {
     await setupTestDB();
   });
@@ -59,7 +58,7 @@ describe('Milestone 3: Security Gates G1–G4 (Policy, GridFS, Sharing & Revocat
 
     expect(uploadRes.status).toBe(201);
     const docId = uploadRes.body.document._id;
-    expect(uploadRes.body.document.gridFsId).toBeUndefined();
+    expect(uploadRes.body.document.storagePath).toBeUndefined();
 
     // Unauthenticated access rejected with 401
     expect((await request(app).get('/api/docs')).status).toBe(401);
@@ -75,10 +74,9 @@ describe('Milestone 3: Security Gates G1–G4 (Policy, GridFS, Sharing & Revocat
     expect((await bob.agent.get(`/api/docs/${docId}/view`)).status).toBe(404);
     expect((await bob.agent.get(`/api/docs/${docId}/download`)).status).toBe(404);
 
-    // Random valid ObjectId and malformed ID both return 404
-    const randomId = new mongoose.Types.ObjectId().toString();
-    expect((await bob.agent.get(`/api/docs/${randomId}/view`)).status).toBe(404);
-    expect((await bob.agent.get('/api/docs/not-an-object-id/view')).status).toBe(404);
+    // Unknown ID and malformed ID both return 404
+    expect((await bob.agent.get('/api/docs/nonexistentdocid12345/view')).status).toBe(404);
+    expect((await bob.agent.get('/api/docs/bad!/view')).status).toBe(404);
   });
 
   test('G2: Share grants access, re-sharing updates single record, and revoke blocks immediately', async () => {
@@ -114,7 +112,7 @@ describe('Milestone 3: Security Gates G1–G4 (Policy, GridFS, Sharing & Revocat
       .send({ identifier: 'bob', permission: 'download' });
     expect(share2.status).toBe(200);
     expect(share2.body.share.permission).toBe('download');
-    expect(await Share.countDocuments({ documentId: docId, userId: bob.user.id })).toBe(1);
+    expect(await Share.countByDocument(docId)).toBe(1);
 
     // Owner revokes Bob's access
     const revokeRes = await alice.agent
@@ -233,9 +231,9 @@ describe('Milestone 3: Security Gates G1–G4 (Policy, GridFS, Sharing & Revocat
       (await bob.agent.delete(`/api/docs/${docId}`).set('x-csrf-token', bob.csrf)).status
     ).toBe(403);
 
-    // Admin can delete document, and cleanup removes Document, Shares, and GridFS file
+    // Admin can delete document, and cleanup removes Document, Shares, and Storage file
     const dbDoc = await Document.findById(docId);
-    const gridFsId = dbDoc.gridFsId;
+    const storagePath = dbDoc.storagePath;
 
     const adminDelete = await admin.agent
       .delete(`/api/docs/${docId}`)
@@ -243,9 +241,9 @@ describe('Milestone 3: Security Gates G1–G4 (Policy, GridFS, Sharing & Revocat
     expect(adminDelete.status).toBe(200);
 
     expect(await Document.findById(docId)).toBeNull();
-    expect(await Share.countDocuments({ documentId: docId })).toBe(0);
-    const gridFiles = await getBucket().find({ _id: gridFsId }).toArray();
-    expect(gridFiles).toHaveLength(0);
+    expect(await Share.countByDocument(docId)).toBe(0);
+    const [exists] = await getBucket().file(storagePath).exists();
+    expect(exists).toBe(false);
   });
 
   test('Phase 3: /api/documents/upload, /mine, /shared, and server-generated storedName', async () => {
@@ -263,7 +261,7 @@ describe('Milestone 3: Security Gates G1–G4 (Policy, GridFS, Sharing & Revocat
 
     expect(uploadRes.status).toBe(201);
     expect(uploadRes.body.document.storedName).toBeUndefined();
-    expect(uploadRes.body.document.gridFsId).toBeUndefined();
+    expect(uploadRes.body.document.storagePath).toBeUndefined();
 
     const docId = uploadRes.body.document._id;
     const dbDoc = await Document.findById(docId);

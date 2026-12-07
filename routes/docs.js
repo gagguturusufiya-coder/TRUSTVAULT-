@@ -1,7 +1,6 @@
 const crypto = require('crypto');
 const path = require('path');
 const express = require('express');
-const mongoose = require('mongoose');
 const { z } = require('zod');
 const Document = require('../models/Document');
 const Share = require('../models/Share');
@@ -13,9 +12,9 @@ const { createUploadMiddleware, sanitizeFilename } = require('../middleware/uplo
 const { authorize } = require('../services/policy');
 const { recordAudit, getClientIp } = require('../services/auditService');
 const {
-  uploadBufferToGridFS,
+  uploadBufferToStorage,
   openDownloadStream,
-  deleteFromGridFS,
+  deleteFromStorage,
 } = require('../services/storageService');
 
 const shareSchema = z
@@ -29,12 +28,35 @@ const shareSchema = z
     message: 'Target user email or username is required',
   });
 
+async function enrichUsersForLogs(logs) {
+  const userCache = new Map();
+  async function loadUser(id) {
+    if (!id) return null;
+    if (!userCache.has(id)) {
+      const u = await User.findById(id);
+      userCache.set(
+        id,
+        u ? { id: u.id, _id: u.id, name: u.name || u.username, username: u.username, email: u.email } : null
+      );
+    }
+    return userCache.get(id);
+  }
+
+  return Promise.all(
+    logs.map(async (l) => ({
+      ...l,
+      actor: await loadUser(l.actor),
+      targetUser: await loadUser(l.targetUser),
+    }))
+  );
+}
+
 /**
- * Stream a document from GridFS after running the centralized authorize() gate.
+ * Stream a document from private Firebase Storage after running the centralized authorize() gate.
  */
 async function handleDocumentStream(req, res, next, action) {
   try {
-    if (!mongoose.isValidObjectId(req.params.id)) {
+    if (!Document.isValidId(req.params.id)) {
       return res.status(404).json({ error: 'Document not found' });
     }
 
@@ -43,9 +65,9 @@ async function handleDocumentStream(req, res, next, action) {
 
     if (!decision.allowed) {
       await recordAudit({
-        actor: req.user._id,
+        actor: req.user.id,
         action: 'denied',
-        documentId: doc ? doc._id : null,
+        documentId: doc ? doc.id : null,
         ip: getClientIp(req),
       });
       return res
@@ -54,9 +76,9 @@ async function handleDocumentStream(req, res, next, action) {
     }
 
     await recordAudit({
-      actor: req.user._id,
+      actor: req.user.id,
       action,
-      documentId: doc._id,
+      documentId: doc.id,
       ip: getClientIp(req),
     });
 
@@ -66,9 +88,8 @@ async function handleDocumentStream(req, res, next, action) {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cache-Control', 'no-store');
 
-    const stream = openDownloadStream(doc.gridFsId);
+    const stream = openDownloadStream(doc.storagePath);
 
-    // Ensure GridFS stream is destroyed if the client disconnects early.
     res.on('close', () => {
       if (!stream.destroyed) {
         stream.destroy();
@@ -92,24 +113,29 @@ function createDocsRouter() {
   const router = express.Router();
   const uploadSingle = createUploadMiddleware();
 
+  async function buildSharedList(userId) {
+    const shares = await Share.findActiveByUser(userId);
+    const results = await Promise.all(
+      shares.map(async (s) => {
+        const doc = await Document.findById(s.documentId);
+        if (!doc) return null;
+        return {
+          ...Document.toPublicJSON(doc),
+          permission: s.permission,
+          sharedAt: s.updatedAt,
+        };
+      })
+    );
+    return results.filter(Boolean);
+  }
+
   // List documents owned by the caller and documents shared with the caller.
   router.get('/', requireAuth, async (req, res, next) => {
     try {
-      const owned = await Document.find({ ownerId: req.user._id }).sort({ createdAt: -1 });
-      const shares = await Share.find({ userId: req.user._id, status: { $ne: 'revoked' } })
-        .populate('documentId')
-        .sort({ updatedAt: -1 });
-
-      const shared = shares
-        .filter((s) => s.documentId)
-        .map((s) => ({
-          ...s.documentId.toJSON(),
-          permission: s.permission,
-          sharedAt: s.updatedAt,
-        }));
-
+      const owned = await Document.findByOwner(req.user.id);
+      const shared = await buildSharedList(req.user.id);
       return res.json({
-        owned: owned.map((d) => d.toJSON()),
+        owned: owned.map(Document.toPublicJSON),
         shared,
       });
     } catch (err) {
@@ -119,8 +145,8 @@ function createDocsRouter() {
 
   router.get('/mine', requireAuth, async (req, res, next) => {
     try {
-      const owned = await Document.find({ ownerId: req.user._id }).sort({ createdAt: -1 });
-      return res.json({ documents: owned.map((d) => d.toJSON()) });
+      const owned = await Document.findByOwner(req.user.id);
+      return res.json({ documents: owned.map(Document.toPublicJSON) });
     } catch (err) {
       return next(err);
     }
@@ -128,27 +154,16 @@ function createDocsRouter() {
 
   router.get('/shared', requireAuth, async (req, res, next) => {
     try {
-      const shares = await Share.find({ userId: req.user._id, status: { $ne: 'revoked' } })
-        .populate('documentId')
-        .sort({ updatedAt: -1 });
-
-      const documents = shares
-        .filter((s) => s.documentId)
-        .map((s) => ({
-          ...s.documentId.toJSON(),
-          permission: s.permission,
-          sharedAt: s.updatedAt,
-        }));
-
+      const documents = await buildSharedList(req.user.id);
       return res.json({ documents });
     } catch (err) {
       return next(err);
     }
   });
 
-  // Upload a private document into GridFS.
+  // Upload a private document into Firebase Storage.
   async function handleUpload(req, res, next) {
-    let gridFsId = null;
+    let storagePath = null;
     try {
       if (!req.file) {
         return res.status(400).json({ error: 'No file uploaded' });
@@ -162,40 +177,39 @@ function createDocsRouter() {
       const storedName = `${crypto.randomUUID()}${ext}`;
       const mimeType = req.file.mimetype.split(';')[0].trim().toLowerCase();
 
-      gridFsId = await uploadBufferToGridFS({
+      storagePath = await uploadBufferToStorage({
         buffer: req.file.buffer,
-        filename: storedName,
+        storedName,
         contentType: mimeType,
-        metadata: { ownerId: req.user._id.toString() },
+        metadata: { ownerId: req.user.id },
       });
 
       // Always derive ownerId from the authenticated session, never req.body.
       const doc = await Document.create({
-        ownerId: req.user._id,
+        ownerId: req.user.id,
         originalName: safeName,
         storedName,
+        storagePath,
         mimeType,
         size: req.file.size,
-        gridFsId,
       });
 
       try {
         await recordAudit({
-          actor: req.user._id,
+          actor: req.user.id,
           action: 'upload',
-          documentId: doc._id,
+          documentId: doc.id,
           ip: getClientIp(req),
         });
       } catch (auditErr) {
-        await Document.deleteOne({ _id: doc._id }).catch(() => {});
+        await Document.deleteById(doc.id).catch(() => {});
         throw auditErr;
       }
 
-      return res.status(201).json({ document: doc.toJSON() });
+      return res.status(201).json({ document: Document.toPublicJSON(doc) });
     } catch (err) {
-      // Clean up GridFS blob if Document creation failed so no orphaned file remains.
-      if (gridFsId) {
-        await deleteFromGridFS(gridFsId).catch(() => {});
+      if (storagePath) {
+        await deleteFromStorage(storagePath).catch(() => {});
       }
       return next(err);
     }
@@ -215,7 +229,7 @@ function createDocsRouter() {
   // List active shares for a document (owner or admin only).
   router.get('/:id/shares', requireAuth, async (req, res, next) => {
     try {
-      if (!mongoose.isValidObjectId(req.params.id)) {
+      if (!Document.isValidId(req.params.id)) {
         return res.status(404).json({ error: 'Document not found' });
       }
 
@@ -227,11 +241,20 @@ function createDocsRouter() {
           .json({ error: decision.status === 404 ? 'Document not found' : 'Forbidden' });
       }
 
-      const shares = await Share.find({ documentId: doc._id, status: { $ne: 'revoked' } })
-        .populate('userId', 'name username email')
-        .sort({ updatedAt: -1 });
+      const rawShares = await Share.findActiveByDocument(doc.id);
+      const shares = await Promise.all(
+        rawShares.map(async (s) => {
+          const u = await User.findById(s.userId);
+          return {
+            ...Share.toPublicJSON(s),
+            userId: u
+              ? { id: u.id, _id: u.id, name: u.name || u.username, username: u.username, email: u.email }
+              : s.userId,
+          };
+        })
+      );
 
-      return res.json({ shares: shares.map((s) => s.toJSON()) });
+      return res.json({ shares });
     } catch (err) {
       return next(err);
     }
@@ -240,7 +263,7 @@ function createDocsRouter() {
   // Return audit history for a single document (owner or admin only).
   router.get('/:id/audit', requireAuth, async (req, res, next) => {
     try {
-      if (!mongoose.isValidObjectId(req.params.id)) {
+      if (!Document.isValidId(req.params.id)) {
         return res.status(404).json({ error: 'Document not found' });
       }
 
@@ -252,13 +275,9 @@ function createDocsRouter() {
           .json({ error: decision.status === 404 ? 'Document not found' : 'Forbidden' });
       }
 
-      const logs = await AuditLog.find({ documentId: doc._id })
-        .sort({ seq: -1 })
-        .limit(200)
-        .populate('actor', 'name username email')
-        .populate('targetUser', 'name username email');
-
-      return res.json({ logs: logs.map((l) => l.toJSON()) });
+      const rawLogs = await AuditLog.findByDocumentId(doc.id, 200);
+      const logs = await enrichUsersForLogs(rawLogs);
+      return res.json({ logs });
     } catch (err) {
       return next(err);
     }
@@ -267,7 +286,7 @@ function createDocsRouter() {
   // Share or update share permission for one target user.
   router.post('/:id/share', requireAuth, csrfProtection, async (req, res, next) => {
     try {
-      if (!mongoose.isValidObjectId(req.params.id)) {
+      if (!Document.isValidId(req.params.id)) {
         return res.status(404).json({ error: 'Document not found' });
       }
 
@@ -280,9 +299,9 @@ function createDocsRouter() {
       const decision = await authorize(req.user, doc, 'share');
       if (!decision.allowed) {
         await recordAudit({
-          actor: req.user._id,
+          actor: req.user.id,
           action: 'denied',
-          documentId: doc ? doc._id : null,
+          documentId: doc ? doc.id : null,
           ip: getClientIp(req),
         });
         return res
@@ -294,48 +313,40 @@ function createDocsRouter() {
         .trim()
         .toLowerCase();
 
-      const targetUser = await User.findOne({
-        $or: [{ email: lookup }, { username: lookup }],
-      });
-
+      const targetUser = await User.findByIdentifier(lookup);
       if (!targetUser) {
         return res.status(404).json({ error: 'Target user not found' });
       }
 
-      if (targetUser._id.toString() === doc.ownerId.toString()) {
+      if (targetUser.id === doc.ownerId) {
         return res.status(400).json({ error: 'Cannot share a document with its owner' });
       }
 
-      const share = await Share.findOneAndUpdate(
-        { documentId: doc._id, userId: targetUser._id },
-        {
-          permission: parsed.data.permission,
-          grantedBy: req.user._id,
-          status: 'active',
-          revokedAt: null,
-          updatedAt: new Date(),
-        },
-        { upsert: true, new: true, runValidators: true }
-      );
+      const share = await Share.upsertActive({
+        documentId: doc.id,
+        userId: targetUser.id,
+        permission: parsed.data.permission,
+        grantedBy: req.user.id,
+      });
 
       await recordAudit({
-        actor: req.user._id,
+        actor: req.user.id,
         action: 'share',
-        documentId: doc._id,
-        targetUser: targetUser._id,
+        documentId: doc.id,
+        targetUser: targetUser.id,
         ip: getClientIp(req),
       });
 
-      return res.status(200).json({ share: share.toJSON() });
+      return res.status(200).json({ share: Share.toPublicJSON(share) });
     } catch (err) {
       return next(err);
     }
   });
 
   // Immediately revoke a user's share for a document (marks status='revoked' + revokedAt).
-  async function handleRevoke(req, res, next, targetId, matchByShareId) {
+  async function handleRevoke(req, res, next, targetId) {
     try {
-      if (!mongoose.isValidObjectId(req.params.id) || !mongoose.isValidObjectId(targetId)) {
+      if (!Document.isValidId(req.params.id) || !Document.isValidId(targetId)) {
         return res.status(404).json({ error: 'Document not found' });
       }
 
@@ -343,9 +354,9 @@ function createDocsRouter() {
       const decision = await authorize(req.user, doc, 'revoke');
       if (!decision.allowed) {
         await recordAudit({
-          actor: req.user._id,
+          actor: req.user.id,
           action: 'denied',
-          documentId: doc ? doc._id : null,
+          documentId: doc ? doc.id : null,
           ip: getClientIp(req),
         });
         return res
@@ -353,33 +364,15 @@ function createDocsRouter() {
           .json({ error: decision.status === 404 ? 'Document not found' : 'Forbidden' });
       }
 
-      const now = new Date();
-      const filter = matchByShareId
-        ? {
-            documentId: doc._id,
-            $or: [{ _id: targetId }, { userId: targetId }],
-            status: { $ne: 'revoked' },
-          }
-        : {
-            documentId: doc._id,
-            userId: targetId,
-            status: { $ne: 'revoked' },
-          };
-
-      const revoked = await Share.findOneAndUpdate(
-        filter,
-        { status: 'revoked', revokedAt: now, updatedAt: now },
-        { new: true }
-      );
-
+      const revoked = await Share.revoke({ documentId: doc.id, targetId });
       if (!revoked) {
         return res.status(404).json({ error: 'Share not found' });
       }
 
       await recordAudit({
-        actor: req.user._id,
+        actor: req.user.id,
         action: 'revoke',
-        documentId: doc._id,
+        documentId: doc.id,
         targetUser: revoked.userId,
         ip: getClientIp(req),
       });
@@ -391,17 +384,17 @@ function createDocsRouter() {
   }
 
   router.delete('/:id/share/:userId', requireAuth, csrfProtection, (req, res, next) =>
-    handleRevoke(req, res, next, req.params.userId, false)
+    handleRevoke(req, res, next, req.params.userId)
   );
 
   router.delete('/:id/shares/:shareId', requireAuth, csrfProtection, (req, res, next) =>
-    handleRevoke(req, res, next, req.params.shareId, true)
+    handleRevoke(req, res, next, req.params.shareId)
   );
 
-  // Delete a document, its shares, and its GridFS file (owner or admin only).
+  // Delete a document, its shares, and its Firebase Storage object (owner or admin only).
   router.delete('/:id', requireAuth, csrfProtection, async (req, res, next) => {
     try {
-      if (!mongoose.isValidObjectId(req.params.id)) {
+      if (!Document.isValidId(req.params.id)) {
         return res.status(404).json({ error: 'Document not found' });
       }
 
@@ -409,9 +402,9 @@ function createDocsRouter() {
       const decision = await authorize(req.user, doc, 'delete');
       if (!decision.allowed) {
         await recordAudit({
-          actor: req.user._id,
+          actor: req.user.id,
           action: 'denied',
-          documentId: doc ? doc._id : null,
+          documentId: doc ? doc.id : null,
           ip: getClientIp(req),
         });
         return res
@@ -419,13 +412,13 @@ function createDocsRouter() {
           .json({ error: decision.status === 404 ? 'Document not found' : 'Forbidden' });
       }
 
-      await Share.deleteMany({ documentId: doc._id });
-      await Document.deleteOne({ _id: doc._id });
-      await deleteFromGridFS(doc.gridFsId);
+      await Share.deleteByDocument(doc.id);
+      await Document.deleteById(doc.id);
+      await deleteFromStorage(doc.storagePath);
       await recordAudit({
-        actor: req.user._id,
+        actor: req.user.id,
         action: 'delete',
-        documentId: doc._id,
+        documentId: doc.id,
         ip: getClientIp(req),
       });
 
@@ -438,4 +431,4 @@ function createDocsRouter() {
   return router;
 }
 
-module.exports = { createDocsRouter };
+module.exports = { createDocsRouter, enrichUsersForLogs };

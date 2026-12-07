@@ -1,7 +1,7 @@
 const User = require('../models/User');
 
 /**
- * Require an authenticated session and load the fresh user record from MongoDB.
+ * Require an authenticated session and load the fresh user record from Firestore.
  * Loading from DB on every request ensures role/account changes take effect immediately.
  */
 async function requireAuth(req, res, next) {
@@ -13,7 +13,7 @@ async function requireAuth(req, res, next) {
       return res.redirect('/login');
     }
 
-    const user = await User.findById(req.session.userId).select('-passwordHash');
+    const user = await User.findById(req.session.userId);
     if (!user) {
       req.session.destroy(() => {});
       if (req.originalUrl.startsWith('/api/')) {
@@ -22,8 +22,8 @@ async function requireAuth(req, res, next) {
       return res.redirect('/login');
     }
 
-    req.user = user;
-    res.locals.currentUser = user;
+    req.user = User.toPublicJSON(user);
+    res.locals.currentUser = req.user;
     return next();
   } catch (err) {
     return next(err);

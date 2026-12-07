@@ -7,7 +7,7 @@ const Share = require('../models/Share');
  *
  * Security guarantees:
  * - G1: Returns 404 (not 403) when user has no access so document existence is not leaked.
- * - G2: Queries Share directly from MongoDB on every request (no caching, no JWT perms).
+ * - G2: Queries Share directly from Firestore on every request (no caching, no JWT perms).
  * - G3: 'view' permission allows 'view' only; 'download' allows 'view' and 'download'.
  * - G4: 'share', 'revoke', and 'delete' require document ownership (ownerId) or admin role.
  */
@@ -16,8 +16,8 @@ async function authorize(user, doc, action) {
     return { allowed: false, status: 404, reason: 'not_found' };
   }
 
-  const userId = user._id.toString();
-  const ownerId = doc.ownerId.toString();
+  const userId = String(user.id || user._id);
+  const ownerId = String(doc.ownerId);
   const isOwner = userId === ownerId;
   const isAdmin = user.role === 'admin';
 
@@ -25,11 +25,8 @@ async function authorize(user, doc, action) {
     return { allowed: true, status: 200, level: isOwner ? 'owner' : 'admin' };
   }
 
-  // Always read the live active Share record from the database (G2: immediate revoke).
-  const share = await Share.findOne({
-    documentId: doc._id,
-    userId: user._id,
-  }).lean();
+  // Always read the live Share record from Firestore (G2: immediate revoke).
+  const share = await Share.findOne(doc.id, userId);
 
   // No active share record -> treat as non-existent (404) so doc IDs cannot be enumerated (G1).
   if (!share || share.status === 'revoked') {

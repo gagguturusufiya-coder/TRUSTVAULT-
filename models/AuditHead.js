@@ -1,33 +1,33 @@
-const mongoose = require('mongoose');
+const { getDb } = require('../config/firebase');
 
-const auditHeadSchema = new mongoose.Schema({
-  _id: {
-    type: String,
-    default: 'audit-chain-head',
-  },
-  currentHash: {
-    type: String,
-    required: true,
-    default: 'GENESIS',
-  },
-  sequenceNumber: {
-    type: Number,
-    required: true,
-    default: 0,
-  },
-  updatedAt: {
-    type: Date,
-    default: Date.now,
-  },
-});
+const COLLECTION = 'auditHeads';
+const HEAD_DOC_ID = 'audit-chain-head';
 
-// Prevent deletion of the protected audit-chain head.
-for (const hook of ['deleteOne', 'deleteMany', 'findOneAndDelete', 'remove']) {
-  auditHeadSchema.pre(hook, function blockHeadDeletion() {
-    throw new Error(`AuditHead cannot be deleted: ${hook} is forbidden`);
-  });
+function rejectDeletion(op) {
+  return Promise.reject(new Error(`AuditHead cannot be deleted: ${op} is forbidden`));
 }
 
-const AuditHead = mongoose.model('AuditHead', auditHeadSchema);
+const AuditHead = {
+  COLLECTION,
+  HEAD_DOC_ID,
+
+  async getHead() {
+    const snap = await getDb().collection(COLLECTION).doc(HEAD_DOC_ID).get();
+    if (!snap.exists) return null;
+    const data = snap.data();
+    return {
+      id: snap.id,
+      _id: snap.id,
+      currentHash: data.currentHash,
+      sequenceNumber: data.sequenceNumber,
+      updatedAt: data.updatedAt instanceof Date ? data.updatedAt : new Date(data.updatedAt),
+    };
+  },
+
+  deleteOne: () => rejectDeletion('deleteOne'),
+  deleteMany: () => rejectDeletion('deleteMany'),
+  findOneAndDelete: () => rejectDeletion('findOneAndDelete'),
+  remove: () => rejectDeletion('remove'),
+};
 
 module.exports = { AuditHead };

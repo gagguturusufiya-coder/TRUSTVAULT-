@@ -56,3 +56,9 @@
 - **What the AI got wrong**: None during Phases 1–9; every phase passed `npm test` on the first run (ending at 41/41 tests passing across 6 suites).
 - **How I caught it**: Verified via `npm test` after each phase.
 - **What I changed**: No fixes required.
+
+## Entry 9 — Firebase Migration (Option B)
+- **Prompt**: User requested using Firebase instead of MongoDB Atlas for the database; flagged the conflict with `TRUSTVAULT_BUILD_PROMPT.md` and obtained explicit confirmation for Option B (migrating to Firebase Firestore + Firebase Storage via `firebase-admin`).
+- **What the AI got wrong**: None during migration; all 42 tests across 6 suites passed on the first run after migrating models, session store, storage, audit transactions, and test harness.
+- **How I caught it**: Verified via `npm test`.
+- **What I changed**: Replaced `mongoose`, `connect-mongo`, and `mongodb-memory-server` with `firebase-admin`, `FirestoreSessionStore`, Firestore ACID transactions for `AuditLog`/`AuditHead`, and Firebase Storage for private document blobs.

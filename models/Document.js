@@ -1,56 +1,80 @@
-const mongoose = require('mongoose');
+const { getDb } = require('../config/firebase');
 
-const documentSchema = new mongoose.Schema(
-  {
-    ownerId: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: 'User',
-      required: true,
-      index: true,
-    },
-    // Sanitized original filename stored as display metadata only; never used as a path.
-    originalName: {
-      type: String,
-      required: true,
-      trim: true,
-      maxlength: 255,
-    },
-    // Unique server-generated storage identifier used inside GridFS (never exposed).
-    storedName: {
-      type: String,
-      default: null,
-    },
-    mimeType: {
-      type: String,
-      required: true,
-    },
-    size: {
-      type: Number,
-      required: true,
-      min: 1,
-    },
-    // Internal GridFS file reference; stripped from JSON responses.
-    gridFsId: {
-      type: mongoose.Schema.Types.ObjectId,
-      required: true,
-    },
-    createdAt: {
-      type: Date,
-      default: Date.now,
-    },
+const COLLECTION = 'documents';
+
+function isValidId(id) {
+  return typeof id === 'string' && /^[a-zA-Z0-9_-]{8,128}$/.test(id);
+}
+
+function normalizeDoc(snap) {
+  if (!snap || !snap.exists) return null;
+  const data = snap.data();
+  return {
+    id: snap.id,
+    _id: snap.id,
+    ownerId: data.ownerId,
+    originalName: data.originalName,
+    storedName: data.storedName,
+    storagePath: data.storagePath,
+    mimeType: data.mimeType,
+    size: data.size,
+    createdAt: data.createdAt instanceof Date ? data.createdAt : new Date(data.createdAt),
+  };
+}
+
+function toPublicJSON(doc) {
+  if (!doc) return null;
+  // Strip internal storagePath and storedName so storage locations are never exposed.
+  return {
+    id: doc.id,
+    _id: doc.id,
+    ownerId: doc.ownerId,
+    originalName: doc.originalName,
+    mimeType: doc.mimeType,
+    size: doc.size,
+    createdAt: doc.createdAt,
+  };
+}
+
+const Document = {
+  isValidId,
+
+  async findById(id) {
+    if (!isValidId(id)) return null;
+    const snap = await getDb().collection(COLLECTION).doc(id).get();
+    return normalizeDoc(snap);
   },
-  {
-    toJSON: {
-      transform(doc, ret) {
-        delete ret.gridFsId;
-        delete ret.storedName;
-        delete ret.__v;
-        return ret;
-      },
-    },
-  }
-);
 
-const Document = mongoose.model('Document', documentSchema);
+  async findByOwner(ownerId) {
+    const snap = await getDb()
+      .collection(COLLECTION)
+      .where('ownerId', '==', ownerId)
+      .orderBy('createdAt', 'desc')
+      .get();
+    return snap.docs.map(normalizeDoc);
+  },
+
+  async create({ ownerId, originalName, storedName, storagePath, mimeType, size }) {
+    const docRef = getDb().collection(COLLECTION).doc();
+    const record = {
+      ownerId,
+      originalName,
+      storedName,
+      storagePath,
+      mimeType,
+      size,
+      createdAt: new Date(),
+    };
+    await docRef.set(record);
+    return normalizeDoc(await docRef.get());
+  },
+
+  async deleteById(id) {
+    if (!isValidId(id)) return;
+    await getDb().collection(COLLECTION).doc(id).delete();
+  },
+
+  toPublicJSON,
+};
 
 module.exports = Document;

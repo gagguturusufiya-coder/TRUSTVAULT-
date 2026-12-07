@@ -19,24 +19,24 @@ async function findOrCreateGoogleUser(profile) {
     throw new Error('Google account must provide a verified email address');
   }
 
-  let user = await User.findOne({ $or: [{ googleId: profile.id }, { email }] });
+  let user = await User.findByGoogleIdOrEmail(profile.id, email);
 
   if (user) {
     // Link Google ID to an existing account with the same verified email.
     if (!user.googleId) {
-      user.googleId = profile.id;
-      await user.save();
+      user = await User.linkGoogleId(user.id, profile.id);
     }
     return user;
   }
 
-  const baseUsername = (email.split('@')[0] || 'user')
-    .replace(/[^a-z0-9_-]/gi, '')
-    .toLowerCase()
-    .slice(0, 36) || 'user';
+  const baseUsername =
+    (email.split('@')[0] || 'user')
+      .replace(/[^a-z0-9_-]/gi, '')
+      .toLowerCase()
+      .slice(0, 36) || 'user';
 
   let username = baseUsername;
-  const existingUsername = await User.findOne({ username });
+  const existingUsername = await User.findByUsername(username);
   if (existingUsername) {
     username = `${baseUsername}-${crypto.randomBytes(3).toString('hex')}`;
   }
@@ -44,7 +44,7 @@ async function findOrCreateGoogleUser(profile) {
   const displayName =
     (profile.displayName && profile.displayName.trim().slice(0, 100)) || username;
 
-  user = await User.create({
+  return User.create({
     name: displayName,
     username,
     email,
@@ -53,8 +53,6 @@ async function findOrCreateGoogleUser(profile) {
     authProvider: 'google',
     role: 'user',
   });
-
-  return user;
 }
 
 /**

@@ -1,9 +1,10 @@
 const request = require('supertest');
-const mongoose = require('mongoose');
 const bcrypt = require('bcrypt');
 const passport = require('passport');
 const { createApp } = require('../app');
 const User = require('../models/User');
+const { getDb } = require('../config/firebase');
+const { SESSIONS_COLLECTION } = require('../services/sessionStore');
 const { seedAdmin } = require('../config/seedAdmin');
 const { findOrCreateGoogleUser } = require('../config/passport');
 const { resetEnvCache } = require('../config/env');
@@ -67,7 +68,7 @@ describe('Milestone 2: Authentication, Sessions, Google OAuth & Security Middlew
     expect(res.body.user.role).toBe('user');
     expect(res.body.user.passwordHash).toBeUndefined();
 
-    const dbUser = await User.findOne({ email: 'alice@example.com' });
+    const dbUser = await User.findByEmail('alice@example.com');
     expect(dbUser).not.toBeNull();
     expect(dbUser.role).toBe('user');
     expect(dbUser.passwordHash).toMatch(/^\$2[aby]\$12\$/);
@@ -187,8 +188,8 @@ describe('Milestone 2: Authentication, Sessions, Google OAuth & Security Middlew
     const second = await seedAdmin(env);
 
     expect(first.role).toBe('admin');
-    expect(second._id.toString()).toBe(first._id.toString());
-    const count = await User.countDocuments({ email: 'admin@trustvault.local' });
+    expect(second.id).toBe(first.id);
+    const count = await User.countByEmail('admin@trustvault.local');
     expect(count).toBe(1);
   });
 
@@ -301,10 +302,16 @@ describe('Milestone 2: Authentication, Sessions, Google OAuth & Security Middlew
 
     expect((await agent.get('/api/auth/me')).status).toBe(200);
 
-    // Expire all stored sessions in MongoDB
-    await mongoose.connection.db
-      .collection('sessions')
-      .updateMany({}, { $set: { expires: new Date(Date.now() - 60 * 1000) } });
+    // Expire all stored sessions in Firestore
+    const sessionsSnap = await getDb().collection(SESSIONS_COLLECTION).get();
+    await Promise.all(
+      sessionsSnap.docs.map((d) =>
+        getDb()
+          .collection(SESSIONS_COLLECTION)
+          .doc(d.id)
+          .update({ expires: new Date(Date.now() - 60 * 1000) })
+      )
+    );
 
     expect((await agent.get('/api/auth/me')).status).toBe(401);
     expect((await agent.get('/api/documents/mine')).status).toBe(401);

@@ -1,11 +1,11 @@
 const { getEnv } = require('./config/env');
-const { connectDB } = require('./config/db');
+const { initFirebase } = require('./config/firebase');
 const { seedAdmin } = require('./config/seedAdmin');
 const { createApp } = require('./app');
 
 async function start() {
   const env = getEnv();
-  await connectDB(env.MONGODB_URI);
+  initFirebase();
   await seedAdmin(env);
 
   const app = createApp();

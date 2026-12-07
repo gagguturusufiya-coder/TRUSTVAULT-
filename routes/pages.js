@@ -1,9 +1,11 @@
 const express = require('express');
 const Document = require('../models/Document');
 const Share = require('../models/Share');
+const User = require('../models/User');
 const { AuditLog } = require('../models/AuditLog');
 const { requireAuth } = require('../middleware/auth');
 const { getEnv } = require('../config/env');
+const { enrichUsersForLogs } = require('./docs');
 
 function createPagesRouter() {
   const router = express.Router();
@@ -45,52 +47,47 @@ function createPagesRouter() {
 
   router.get('/dashboard', requireAuth, async (req, res, next) => {
     try {
-      const rawOwned = await Document.find({ ownerId: req.user._id })
-        .sort({ createdAt: -1 })
-        .lean();
+      const rawOwned = await Document.findByOwner(req.user.id);
 
-      const ownedIds = rawOwned.map((d) => d._id);
-      const docShares = await Share.find({
-        documentId: { $in: ownedIds },
-        status: { $ne: 'revoked' },
-      })
-        .populate('userId', 'username email')
-        .lean();
+      let totalOutgoingShares = 0;
+      const ownedDocs = await Promise.all(
+        rawOwned.map(async (d) => {
+          const activeShares = await Share.findActiveByDocument(d.id);
+          totalOutgoingShares += activeShares.length;
+          const shares = (
+            await Promise.all(
+              activeShares.map(async (s) => {
+                const u = await User.findById(s.userId);
+                if (!u) return null;
+                return {
+                  user: { id: u.id, _id: u.id, username: u.username, email: u.email },
+                  permission: s.permission,
+                };
+              })
+            )
+          ).filter(Boolean);
+          return { ...d, shares };
+        })
+      );
 
-      const sharesByDoc = new Map();
-      for (const s of docShares) {
-        if (!s.userId) continue;
-        const key = s.documentId.toString();
-        if (!sharesByDoc.has(key)) sharesByDoc.set(key, []);
-        sharesByDoc.get(key).push({
-          user: s.userId,
-          permission: s.permission,
-        });
-      }
+      const incomingShares = await Share.findActiveByUser(req.user.id);
+      const sharedDocs = (
+        await Promise.all(
+          incomingShares.map(async (s) => {
+            const doc = await Document.findById(s.documentId);
+            if (!doc) return null;
+            return { ...doc, permission: s.permission };
+          })
+        )
+      ).filter(Boolean);
 
-      const ownedDocs = rawOwned.map((d) => ({
-        ...d,
-        shares: sharesByDoc.get(d._id.toString()) || [],
-      }));
-
-      const incomingShares = await Share.find({
-        userId: req.user._id,
-        status: { $ne: 'revoked' },
-      })
-        .populate('documentId')
-        .sort({ updatedAt: -1 })
-        .lean();
-
-      const sharedDocs = incomingShares
-        .filter((s) => s.documentId)
-        .map((s) => ({
-          ...s.documentId,
-          permission: s.permission,
-        }));
-
-      const recentActivities = await AuditLog.countDocuments({
-        $or: [{ actor: req.user._id }, { documentId: { $in: ownedIds } }],
-      });
+      const recentLogs =
+        req.user.role === 'admin'
+          ? await AuditLog.findRecent(200)
+          : await AuditLog.findByDocIds(
+              rawOwned.map((d) => d.id),
+              200
+            );
 
       return res.render('dashboard', {
         currentUser: req.user,
@@ -99,9 +96,9 @@ function createPagesRouter() {
         sharedDocs,
         stats: {
           totalDocuments: ownedDocs.length,
-          sharedDocuments: docShares.length,
+          sharedDocuments: totalOutgoingShares,
           receivedDocuments: sharedDocs.length,
-          recentActivities,
+          recentActivities: recentLogs.length,
         },
       });
     } catch (err) {
@@ -111,31 +108,19 @@ function createPagesRouter() {
 
   router.get('/audit', requireAuth, async (req, res, next) => {
     try {
-      let query = {};
-      if (req.user.role !== 'admin') {
-        const ownedDocs = await Document.find({ ownerId: req.user._id }).select('_id').lean();
-        const uploadedLogs = await AuditLog.find({
-          actor: req.user._id,
-          action: 'upload',
-          documentId: { $ne: null },
-        })
-          .select('documentId')
-          .lean();
-
-        const docIds = [
-          ...ownedDocs.map((d) => d._id),
-          ...uploadedLogs.map((l) => l.documentId),
-        ];
-        query = { documentId: { $in: docIds } };
+      let rawLogs;
+      if (req.user.role === 'admin') {
+        rawLogs = await AuditLog.findRecent(200);
+      } else {
+        const ownedDocs = await Document.findByOwner(req.user.id);
+        const uploadedDocIds = await AuditLog.findUploadDocIdsByActor(req.user.id);
+        const docIds = Array.from(
+          new Set([...ownedDocs.map((d) => d.id), ...uploadedDocIds])
+        );
+        rawLogs = await AuditLog.findByDocIds(docIds, 200);
       }
 
-      const logs = await AuditLog.find(query)
-        .sort({ seq: -1 })
-        .limit(200)
-        .populate('actor', 'username email')
-        .populate('targetUser', 'username email')
-        .lean();
-
+      const logs = await enrichUsersForLogs(rawLogs);
       return res.render('audit', {
         currentUser: req.user,
         csrfToken: req.session.csrfToken,

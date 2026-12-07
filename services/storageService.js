@@ -1,56 +1,39 @@
-const { Readable } = require('stream');
-const { getBucket } = require('../config/db');
+const { getBucket } = require('../config/firebase');
 
 /**
- * Stream an in-memory Buffer into MongoDB GridFS.
- * Returns the created GridFS file ObjectId.
+ * Upload an in-memory Buffer to private Firebase Storage under `private-docs/<storedName>`.
+ * Files are never made public; all reads go through authenticated backend streams.
  */
-function uploadBufferToGridFS({ buffer, filename, contentType, metadata = {} }) {
-  return new Promise((resolve, reject) => {
-    const bucket = getBucket();
-    const uploadStream = bucket.openUploadStream(filename, {
-      contentType,
+async function uploadBufferToStorage({ buffer, storedName, contentType, metadata = {} }) {
+  const storagePath = `private-docs/${storedName}`;
+  const file = getBucket().file(storagePath);
+  await file.save(buffer, {
+    resumable: false,
+    contentType,
+    metadata: {
       metadata,
-    });
-
-    uploadStream.on('error', (err) => reject(err));
-    uploadStream.on('finish', () => resolve(uploadStream.id));
-
-    const readable = Readable.from(buffer);
-    readable.on('error', (err) => {
-      uploadStream.destroy(err);
-      reject(err);
-    });
-    readable.pipe(uploadStream);
+    },
   });
+  return storagePath;
 }
 
 /**
- * Open a readable GridFS download stream for the given file ObjectId.
+ * Open a readable stream from private Firebase Storage.
  */
-function openDownloadStream(gridFsId) {
-  const bucket = getBucket();
-  return bucket.openDownloadStream(gridFsId);
+function openDownloadStream(storagePath) {
+  return getBucket().file(storagePath).createReadStream();
 }
 
 /**
- * Delete a file from GridFS; ignores missing-file errors so cleanup is idempotent.
+ * Delete a file from Firebase Storage; ignores missing-file errors for idempotent cleanup.
  */
-async function deleteFromGridFS(gridFsId) {
-  if (!gridFsId) return;
-  const bucket = getBucket();
-  try {
-    await bucket.delete(gridFsId);
-  } catch (err) {
-    if (err && err.message && err.message.includes('FileNotFound')) {
-      return;
-    }
-    throw err;
-  }
+async function deleteFromStorage(storagePath) {
+  if (!storagePath) return;
+  await getBucket().file(storagePath).delete({ ignoreNotFound: true });
 }
 
 module.exports = {
-  uploadBufferToGridFS,
+  uploadBufferToStorage,
   openDownloadStream,
-  deleteFromGridFS,
+  deleteFromStorage,
 };
