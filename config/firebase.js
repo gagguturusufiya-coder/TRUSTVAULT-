@@ -1,6 +1,8 @@
 const crypto = require('crypto');
 const { Readable } = require('stream');
-const admin = require('firebase-admin');
+const { initializeApp, getApps, cert } = require('firebase-admin/app');
+const { getFirestore } = require('firebase-admin/firestore');
+const { getStorage } = require('firebase-admin/storage');
 const { getEnv } = require('./env');
 
 let firestoreInstance = null;
@@ -241,9 +243,9 @@ function initFirebase() {
     return { db: firestoreInstance, bucket: bucketInstance };
   }
 
-  if (admin.apps.length === 0) {
+  if (getApps().length === 0) {
     const appOptions = {
-      credential: admin.credential.cert({
+      credential: cert({
         projectId: env.FIREBASE_PROJECT_ID,
         clientEmail: env.FIREBASE_CLIENT_EMAIL,
         privateKey: env.FIREBASE_PRIVATE_KEY,
@@ -252,11 +254,11 @@ function initFirebase() {
     if (env.FIREBASE_STORAGE_BUCKET) {
       appOptions.storageBucket = env.FIREBASE_STORAGE_BUCKET;
     }
-    admin.initializeApp(appOptions);
+    initializeApp(appOptions);
   }
 
-  firestoreInstance = admin.firestore();
-  bucketInstance = env.FIREBASE_STORAGE_BUCKET ? admin.storage().bucket() : null;
+  firestoreInstance = getFirestore();
+  bucketInstance = env.FIREBASE_STORAGE_BUCKET ? getStorage().bucket() : null;
   return { db: firestoreInstance, bucket: bucketInstance };
 }
 
