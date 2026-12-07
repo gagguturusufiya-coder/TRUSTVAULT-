@@ -1,19 +1,20 @@
 :root {
   --purple: #7c3aed;
-  --purple-hover: #6d28d9;
-  --purple-soft: #f5f3ff;
+  --purple-hover: #5b21b6;
+  --purple-soft: #ede9fe;
   --blue: #2563eb;
   --blue-hover: #1d4ed8;
-  --navy: #0f172a;
-  --navy-hover: #1e293b;
+  --navy: #172554;
+  --navy-hover: #1e3a8a;
   --accent: #a78bfa;
   --gradient-primary: linear-gradient(135deg, var(--purple) 0%, var(--blue) 100%);
   --gradient-primary-hover: linear-gradient(135deg, var(--purple-hover) 0%, var(--blue-hover) 100%);
-  --bg: #f3f4f6;
+  --bg: #f3e8ff;
+  --bg-gradient: linear-gradient(135deg, #f3e8ff 0%, #ede9fe 55%, #e0e7ff 100%);
   --surface: #ffffff;
-  --border: #e5e7eb;
-  --text: #0f172a;
-  --muted: #6b7280;
+  --border: #ddd6fe;
+  --text: #172554;
+  --muted: #64748b;
   --success: #16a34a;
   --success-bg: #dcfce7;
   --error: #dc2626;
@@ -22,9 +23,9 @@
   --warning-bg: #fef3c7;
   --radius-lg: 12px;
   --radius-md: 8px;
-  --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06);
-  --shadow-md: 0 6px 18px rgba(15, 23, 42, 0.08);
-  --shadow-lg: 0 20px 45px rgba(15, 23, 42, 0.25);
+  --shadow-sm: 0 2px 6px rgba(124, 58, 237, 0.08);
+  --shadow-md: 0 6px 20px rgba(124, 58, 237, 0.12);
+  --shadow-lg: 0 20px 45px rgba(23, 37, 84, 0.25);
 }
 
 * {
@@ -41,7 +42,7 @@ body {
 
 body {
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  background: var(--bg);
+  background: var(--bg-gradient);
   color: var(--text);
   line-height: 1.5;
   min-height: 100vh;
