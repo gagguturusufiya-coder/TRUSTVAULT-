@@ -1,5 +1,5 @@
 const session = require('express-session');
-const { getDb } = require('../config/firebase');
+const { getDb, toDate } = require('../config/firebase');
 
 const SESSIONS_COLLECTION = 'sessions';
 
@@ -20,7 +20,8 @@ class FirestoreSessionStore extends session.Store {
         return callback(null, null);
       }
       const record = snap.data();
-      const expiresAt = record.expires instanceof Date ? record.expires.getTime() : new Date(record.expires).getTime();
+      const expiresDate = toDate(record.expires);
+      const expiresAt = expiresDate ? expiresDate.getTime() : 0;
       if (!expiresAt || expiresAt <= Date.now()) {
         await getDb().collection(SESSIONS_COLLECTION).doc(sid).delete().catch(() => {});
         return callback(null, null);

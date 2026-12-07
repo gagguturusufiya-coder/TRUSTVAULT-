@@ -1,4 +1,4 @@
-const { getDb } = require('../config/firebase');
+const { getDb, toDate } = require('../config/firebase');
 
 const COLLECTION = 'shares';
 
@@ -18,8 +18,8 @@ function normalizeShare(snap) {
     permission: data.permission,
     grantedBy: data.grantedBy,
     status: data.status || 'active',
-    revokedAt: data.revokedAt ? (data.revokedAt instanceof Date ? data.revokedAt : new Date(data.revokedAt)) : null,
-    updatedAt: data.updatedAt instanceof Date ? data.updatedAt : new Date(data.updatedAt),
+    revokedAt: toDate(data.revokedAt),
+    updatedAt: toDate(data.updatedAt),
   };
 }
 

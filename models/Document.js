@@ -1,4 +1,4 @@
-const { getDb } = require('../config/firebase');
+const { getDb, toDate } = require('../config/firebase');
 
 const COLLECTION = 'documents';
 
@@ -18,7 +18,7 @@ function normalizeDoc(snap) {
     storagePath: data.storagePath,
     mimeType: data.mimeType,
     size: data.size,
-    createdAt: data.createdAt instanceof Date ? data.createdAt : new Date(data.createdAt),
+    createdAt: toDate(data.createdAt),
   };
 }
 

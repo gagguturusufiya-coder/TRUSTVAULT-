@@ -4,7 +4,7 @@ const passport = require('passport');
 const { createApp } = require('../app');
 const User = require('../models/User');
 const { getDb } = require('../config/firebase');
-const { SESSIONS_COLLECTION } = require('../services/sessionStore');
+const { FirestoreSessionStore, SESSIONS_COLLECTION } = require('../services/sessionStore');
 const { seedAdmin } = require('../config/seedAdmin');
 const { findOrCreateGoogleUser } = require('../config/passport');
 const { resetEnvCache } = require('../config/env');
@@ -370,5 +370,23 @@ describe('Milestone 2: Authentication, Sessions, Google OAuth & Security Middlew
     delete process.env.GOOGLE_CLIENT_SECRET;
     delete process.env.GOOGLE_CALLBACK_URL;
     resetEnvCache();
+  });
+
+  test('FirestoreSessionStore handles Firestore Timestamp objects with toDate()', async () => {
+    const sid = 'firestore-ts-sid';
+    await getDb()
+      .collection(SESSIONS_COLLECTION)
+      .doc(sid)
+      .set({
+        session: JSON.stringify({ csrfToken: 'abc123', cookie: {} }),
+        expires: { toDate: () => new Date(Date.now() + 60 * 1000) },
+      });
+
+    const store = new FirestoreSessionStore();
+    const sess = await new Promise((resolve, reject) => {
+      store.get(sid, (err, data) => (err ? reject(err) : resolve(data)));
+    });
+    expect(sess).not.toBeNull();
+    expect(sess.csrfToken).toBe('abc123');
   });
 });

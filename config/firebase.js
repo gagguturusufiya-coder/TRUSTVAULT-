@@ -285,9 +285,17 @@ function resetFirebaseForTests() {
   }
 }
 
+function toDate(val) {
+  if (!val) return null;
+  if (val instanceof Date) return val;
+  if (typeof val.toDate === 'function') return val.toDate();
+  return new Date(val);
+}
+
 module.exports = {
   initFirebase,
   getDb,
   getBucket,
   resetFirebaseForTests,
+  toDate,
 };

@@ -1,4 +1,4 @@
-const { getDb } = require('../config/firebase');
+const { getDb, toDate } = require('../config/firebase');
 
 const COLLECTION = 'auditLogs';
 
@@ -30,7 +30,7 @@ function normalizeAudit(snap) {
     documentId: data.documentId || null,
     targetUser: data.targetUser || null,
     ip: data.ip,
-    timestamp: data.timestamp instanceof Date ? data.timestamp : new Date(data.timestamp),
+    timestamp: toDate(data.timestamp),
     prevHash: data.prevHash,
     hash: data.hash,
   };

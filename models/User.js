@@ -1,4 +1,4 @@
-const { getDb } = require('../config/firebase');
+const { getDb, toDate } = require('../config/firebase');
 
 const COLLECTION = 'users';
 
@@ -15,7 +15,7 @@ function normalizeUser(snap) {
     googleId: data.googleId || null,
     authProvider: data.authProvider || 'local',
     role: data.role || 'user',
-    createdAt: data.createdAt instanceof Date ? data.createdAt : new Date(data.createdAt),
+    createdAt: toDate(data.createdAt),
   };
 }
 

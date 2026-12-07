@@ -1,4 +1,4 @@
-const { getDb } = require('../config/firebase');
+const { getDb, toDate } = require('../config/firebase');
 
 const COLLECTION = 'auditHeads';
 const HEAD_DOC_ID = 'audit-chain-head';
@@ -20,7 +20,7 @@ const AuditHead = {
       _id: snap.id,
       currentHash: data.currentHash,
       sequenceNumber: data.sequenceNumber,
-      updatedAt: data.updatedAt instanceof Date ? data.updatedAt : new Date(data.updatedAt),
+      updatedAt: toDate(data.updatedAt),
     };
   },
 
