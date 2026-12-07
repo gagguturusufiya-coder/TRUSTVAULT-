@@ -21,7 +21,7 @@ TrustVault is a security-focused document-sharing web application built with Nod
 - **Database & File Storage**: Firebase Cloud Firestore + Firebase Storage (`firebase-admin`)
 - **Sessions & Auth**: `express-session`, `FirestoreSessionStore`, `bcrypt`, `passport`, `passport-google-oauth20`
 - **Security & Validation**: `helmet`, `cors`, `express-rate-limit`, `express-mongo-sanitize`, `zod`, custom session-backed CSRF middleware
-- **UI**: Server-rendered EJS templates + CSP-safe external CSS/JS (`public/`) with a Purple, Blue, Navy Blue, Gray, and White enterprise dashboard theme (collapsible sidebar, summary stat cards, search/filter/sort, Grid/List view toggle, upload progress bar, Share/Preview/History modals, and Profile management).
+- **UI**: Server-rendered EJS templates + CSP-safe external CSS/JS (`public/`) with a Cybersecurity Sky-Blue & Navy theme (`public/images/trustvault-cyber-bg.jpg` full-screen background, `#172554`/`#38BDF8` collapsible sidebar, soft sky-blue cards, expandable **Demo Accounts** autofill panel on `/login`, summary stat cards, search/filter/sort, **List | Grid** toggles across all data views, upload progress bar, Share/Preview/History modals, and Profile management with Logout).
 - **Testing**: Jest + Supertest (with in-memory Firestore/Storage adapter in `NODE_ENV=test`)
 
 ```text
@@ -140,7 +140,7 @@ trustvault/
 
 ## Running Tests
 
-Tests run against `mongodb-memory-server` (no external MongoDB required):
+Tests run against the built-in in-memory Firestore and Storage test adapter in `NODE_ENV=test` (no external Firebase credentials required):
 
 ```bash
 npm test
@@ -176,9 +176,10 @@ Test suites (51 tests total; see [SECURITY_TEST_PLAN.md](SECURITY_TEST_PLAN.md) 
    - **Health Check Path**: `/health`
 3. Configure environment variables in the platform dashboard:
    - `NODE_ENV=production`
-   - `MONGODB_URI=<your Atlas least-privilege URI>`
+   - `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY` (and optional `FIREBASE_STORAGE_BUCKET` / `STORAGE_BACKEND=auto`)
    - `SESSION_SECRET=<fresh 64-hex-char random secret>`
    - `ADMIN_USERNAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`
+   - `CORS_ORIGIN=https://<your-domain>`
    - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_CALLBACK_URL=https://<your-domain>/api/auth/google/callback`
 4. **HTTPS & Cookies**: `app.set('trust proxy', 1)` and `cookie.secure = true` are automatically enabled when `NODE_ENV=production`, ensuring session cookies are only transmitted over HTTPS behind Render/Railway's TLS proxy.
 
@@ -187,7 +188,7 @@ Test suites (51 tests total; see [SECURITY_TEST_PLAN.md](SECURITY_TEST_PLAN.md) 
 ## Demo Walkthrough
 
 1. **Register & Login**: Visit `/signup`, create User A (`alice`) and User B (`bob`) — or sign in with Google.
-2. **Upload**: As Alice, upload a PDF or PNG on `/dashboard`. It is stored in GridFS and private by default.
+2. **Upload**: As Alice, upload a PDF or PNG on `/dashboard`. It is stored privately in Firebase Storage (or Firestore `fileChunks` on Spark) and private by default.
 3. **Share (View-Only)**: In **My Documents**, enter `bob@example.com`, choose **View**, and click **Share**.
 4. **Verify View vs Download**: Log in as Bob. Under **Shared With Me**, Bob sees the file with **View Only** and can open `/api/docs/:id/view` inline, but `/api/docs/:id/download` returns `403 Forbidden`.
 5. **Upgrade & Download**: As Alice, re-share with Bob at **Download** level. Bob can now download the file (`Content-Disposition: attachment`).

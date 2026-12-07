@@ -80,3 +80,9 @@
 - **What the AI got wrong**: Running all 7 Jest suites hit `Committing semi space failed` on Windows due to low `C:` pagefile space until bounded with `--max-semi-space-size=16`.
 - **How I caught it**: Observed V8 allocation failure in Jest output and verified with `node --max-semi-space-size=16 ./node_modules/jest/bin/jest.js --runInBand`.
 - **What I changed**: Added `routes/profile.js`, `public/js/profile.js`, `views/documents.ejs`, `views/shared.ejs`, `tests/profile.test.js`, and CSS variables in `public/css/styles.css`; all 51 tests across 7 suites pass.
+
+## Entry 12 — Cybersecurity Sky-Blue Theme, Demo Accounts Panel, Profile Logout & List/Grid Views
+- **Prompt**: Add a Logout button to Account Profile, add an expandable Demo Accounts panel on `/login` matching the reference design, apply the uploaded glowing circuit-shield cybersecurity background with soft sky-blue cards and Sky Blue sidebar (`#172554`, `#38BDF8`, `#0284C7`, `#075985`), and add List/Grid view toggles across all data pages.
+- **What the AI got wrong**: Initial attempt to add Demo Accounts without the reference image paused appropriately because those `@trustvault.demo` credentials were not in `README.md`; once the reference image was provided, the exact credentials and design were implemented cleanly.
+- **How I caught it**: Verified `README.md` contents with `Select-String` before writing any credentials, and verified UI changes via `tests/ui.test.js` and `tests/profile.test.js`.
+- **What I changed**: Updated `views/profile.ejs`, `public/js/nav.js`, `views/login.ejs`, `public/js/auth.js`, `public/css/styles.css`, `public/images/trustvault-cyber-bg.jpg`, `views/partials/sharedDocsSection.ejs`, `views/dashboard.ejs`, `views/audit.ejs`, `public/js/dashboard.js`, `public/js/audit.js`, and `tests/ui.test.js` / `tests/profile.test.js`.
