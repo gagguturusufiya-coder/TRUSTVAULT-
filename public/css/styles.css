@@ -1,19 +1,19 @@
 :root {
-  --purple: #7c3aed;
-  --purple-hover: #5b21b6;
-  --purple-soft: #ede9fe;
-  --blue: #2563eb;
-  --blue-hover: #1d4ed8;
-  --navy: #172554;
-  --navy-hover: #1e3a8a;
-  --accent: #a78bfa;
-  --gradient-primary: linear-gradient(135deg, var(--purple) 0%, var(--blue) 100%);
-  --gradient-primary-hover: linear-gradient(135deg, var(--purple-hover) 0%, var(--blue-hover) 100%);
-  --bg: #f3e8ff;
-  --bg-gradient: linear-gradient(135deg, #f3e8ff 0%, #ede9fe 55%, #e0e7ff 100%);
+  --purple: #0ea5e9;
+  --purple-hover: #0284c7;
+  --purple-soft: #e0f2fe;
+  --blue: #38bdf8;
+  --blue-hover: #0ea5e9;
+  --navy: #020b1c;
+  --navy-hover: #062b64;
+  --accent: #22d3ee;
+  --gradient-primary: linear-gradient(135deg, #38bdf8 0%, #0ea5e9 55%, #0284c7 100%);
+  --gradient-primary-hover: linear-gradient(135deg, #22d3ee 0%, #0ea5e9 55%, #0369a1 100%);
+  --bg: #f1f5f9;
+  --bg-gradient: linear-gradient(135deg, #020b1c 0%, #062b64 100%);
   --surface: #ffffff;
-  --border: #ddd6fe;
-  --text: #172554;
+  --border: #bae6fd;
+  --text: #020b1c;
   --muted: #64748b;
   --success: #16a34a;
   --success-bg: #dcfce7;
@@ -23,9 +23,9 @@
   --warning-bg: #fef3c7;
   --radius-lg: 12px;
   --radius-md: 8px;
-  --shadow-sm: 0 2px 6px rgba(124, 58, 237, 0.08);
-  --shadow-md: 0 6px 20px rgba(124, 58, 237, 0.12);
-  --shadow-lg: 0 20px 45px rgba(23, 37, 84, 0.25);
+  --shadow-sm: 0 2px 8px rgba(2, 11, 28, 0.1);
+  --shadow-md: 0 8px 24px rgba(6, 43, 100, 0.16);
+  --shadow-lg: 0 22px 50px rgba(2, 11, 28, 0.4);
 }
 
 * {
@@ -42,9 +42,9 @@ body {
 
 body {
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  background-color: var(--navy);
-  background-image: linear-gradient(rgba(16, 27, 53, 0.22), rgba(16, 27, 53, 0.3)),
-    url('/images/trustvault-bg.jpg');
+  background-color: #020b1c;
+  background-image: linear-gradient(rgba(2, 11, 28, 0.3), rgba(6, 43, 100, 0.35)),
+    url('/images/trustvault-cyber-bg.jpg');
   background-size: cover;
   background-position: center;
   background-repeat: no-repeat;
@@ -1035,9 +1035,9 @@ th {
 /* Auth Pages */
 .auth-wrapper {
   min-height: 100vh;
-  background-color: var(--navy);
-  background-image: linear-gradient(rgba(16, 27, 53, 0.28), rgba(16, 27, 53, 0.36)),
-    url('/images/trustvault-bg.jpg');
+  background-color: #020b1c;
+  background-image: linear-gradient(rgba(2, 11, 28, 0.3), rgba(6, 43, 100, 0.35)),
+    url('/images/trustvault-cyber-bg.jpg');
   background-size: cover;
   background-position: center;
   background-repeat: no-repeat;
