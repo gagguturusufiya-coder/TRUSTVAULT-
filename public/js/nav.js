@@ -55,6 +55,25 @@
     });
   }
 
+  document.querySelectorAll('.view-toggle').forEach((group) => {
+    const listId = group.getAttribute('data-list-target');
+    const gridId = group.getAttribute('data-grid-target');
+    const listEl = listId ? document.getElementById(listId) : null;
+    const gridEl = gridId ? document.getElementById(gridId) : null;
+
+    group.querySelectorAll('.view-mode-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mode = btn.getAttribute('data-view-mode');
+        group.querySelectorAll('.view-mode-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        if (listEl && gridEl) {
+          listEl.classList.toggle('hidden', mode === 'grid');
+          gridEl.classList.toggle('hidden', mode !== 'grid');
+        }
+      });
+    });
+  });
+
   document.querySelectorAll('#logout-btn, [data-logout-btn]').forEach((btn) => {
     btn.addEventListener('click', async () => {
       btn.disabled = true;

@@ -48,12 +48,16 @@
               <input type="date" id="audit-date-from" aria-label="From date" />
               <input type="date" id="audit-date-to" aria-label="To date" />
             </div>
+            <div class="view-toggle" data-list-target="audit-list-view" data-grid-target="audit-grid-view" role="group" aria-label="Audit view mode">
+              <button type="button" class="view-mode-btn active" data-view-mode="list">List</button>
+              <button type="button" class="view-mode-btn" data-view-mode="grid">Grid</button>
+            </div>
           </div>
 
           <% if (logs.length === 0) { %>
             <div class="empty-state">No audit records found.</div>
           <% } else { %>
-            <div class="table-wrap">
+            <div id="audit-list-view" class="table-wrap">
               <table>
                 <thead>
                   <tr>
@@ -96,6 +100,36 @@
                   <% }); %>
                 </tbody>
               </table>
+            </div>
+
+            <div id="audit-grid-view" class="docs-grid hidden">
+              <% logs.forEach(function(log) { 
+                   const iso = new Date(log.timestamp).toISOString();
+                   const actorName = log.actor ? log.actor.username : 'anonymous';
+                   const targetName = log.targetUser ? log.targetUser.username : '—';
+                   const docIdStr = log.documentId ? log.documentId.toString() : '—';
+              %>
+                <article
+                  class="doc-grid-card audit-card"
+                  data-action="<%= log.action %>"
+                  data-date="<%= iso.slice(0, 10) %>"
+                  data-search="<%= (actorName + ' ' + targetName + ' ' + docIdStr + ' ' + log.ip + ' ' + log.action).toLowerCase() %>"
+                >
+                  <div class="doc-grid-top">
+                    <span class="mono"><strong>#<%= log.seq %></strong></span>
+                    <span class="badge <%= log.action === 'denied' ? 'badge-denied' : (log.action === 'revoke' || log.action === 'delete' ? 'badge-warning' : 'badge-action') %>">
+                      <%= log.action %>
+                    </span>
+                  </div>
+                  <div>
+                    <div class="subtitle">User: <strong><%= actorName %></strong></div>
+                    <div class="subtitle mono">Doc: <%= docIdStr %></div>
+                    <div class="subtitle">Target: <%= targetName %></div>
+                    <div class="subtitle mono">IP: <%= log.ip %></div>
+                    <div class="subtitle mono"><%= iso %></div>
+                  </div>
+                </article>
+              <% }); %>
             </div>
             <div class="pagination-bar">
               <span id="audit-page-info"></span>

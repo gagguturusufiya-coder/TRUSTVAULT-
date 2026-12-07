@@ -113,13 +113,19 @@
               <h2 class="card-title">Recent Activity</h2>
               <p class="subtitle">Live tamper-evident audit trail events.</p>
             </div>
-            <a href="/audit" class="btn btn-secondary btn-sm">View All Logs</a>
+            <div class="actions-cell">
+              <div class="view-toggle" data-list-target="activity-list-view" data-grid-target="activity-grid-view" role="group" aria-label="Activity view mode">
+                <button type="button" class="view-mode-btn active" data-view-mode="list">List</button>
+                <button type="button" class="view-mode-btn" data-view-mode="grid">Grid</button>
+              </div>
+              <a href="/audit" class="btn btn-secondary btn-sm">View All Logs</a>
+            </div>
           </div>
 
           <% if (!recentActivity || recentActivity.length === 0) { %>
             <div class="empty-state">No recent activity recorded yet.</div>
           <% } else { %>
-            <div class="table-wrap">
+            <div id="activity-list-view" class="table-wrap">
               <table>
                 <thead>
                   <tr>
@@ -144,6 +150,22 @@
                   <% }); %>
                 </tbody>
               </table>
+            </div>
+
+            <div id="activity-grid-view" class="docs-grid hidden">
+              <% recentActivity.forEach(function(item) { %>
+                <article class="doc-grid-card">
+                  <div class="doc-grid-top">
+                    <strong><%= item.description %></strong>
+                    <span class="badge <%= item.badgeClass %>"><%= item.statusLabel %></span>
+                  </div>
+                  <div>
+                    <div class="subtitle">Document: <strong><%= item.documentName || '—' %></strong></div>
+                    <div class="subtitle">User: <%= item.actorLabel %></div>
+                    <div class="subtitle mono"><%= new Date(item.timestamp).toLocaleString() %></div>
+                  </div>
+                </article>
+              <% }); %>
             </div>
           <% } %>
         </section>

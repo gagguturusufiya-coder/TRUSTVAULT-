@@ -178,10 +178,16 @@ describe('Milestone 5: Minimal EJS UI Pages', () => {
     expect(bobShared.text).toContain('policy.pdf');
     expect(bobShared.text).toContain('alice@example.com');
     expect(bobShared.text).toContain('View Only');
+    expect(bobShared.text).toContain('id="shared-grid-view"');
     expect(bobShared.text).not.toContain(`/api/documents/${docId}/download`);
 
     const aliceDash = await alice.agent.get('/dashboard');
     expect(aliceDash.text).toContain('Recent Activity');
     expect(aliceDash.text).toContain('Uploaded');
+    expect(aliceDash.text).toContain('id="activity-grid-view"');
+
+    const aliceAudit = await alice.agent.get('/audit');
+    expect(aliceAudit.status).toBe(200);
+    expect(aliceAudit.text).toContain('id="audit-grid-view"');
   });
 });

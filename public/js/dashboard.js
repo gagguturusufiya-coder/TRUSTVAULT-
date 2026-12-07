@@ -36,25 +36,11 @@
     });
   });
 
-  // Grid vs List view toggle
-  const listView = document.getElementById('owned-list-view');
-  const gridView = document.getElementById('owned-grid-view');
-  document.querySelectorAll('.view-mode-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const mode = btn.getAttribute('data-view-mode');
-      document.querySelectorAll('.view-mode-btn').forEach((b) => b.classList.remove('active'));
-      btn.classList.add('active');
-      if (listView && gridView) {
-        listView.classList.toggle('hidden', mode === 'grid');
-        gridView.classList.toggle('hidden', mode !== 'grid');
-      }
-    });
-  });
-
   // Search, file-type filter, and sorting
   const searchInput = document.getElementById('doc-search');
   const typeFilter = document.getElementById('doc-type-filter');
   const sortSelect = document.getElementById('doc-sort');
+  const gridView = document.getElementById('owned-grid-view');
 
   function applyFilters() {
     const query = (searchInput ? searchInput.value : '').trim().toLowerCase();
@@ -74,6 +60,7 @@
     const mode = sortSelect.value;
     const containers = [
       ...document.querySelectorAll('.sortable-tbody'),
+      ...document.querySelectorAll('.sortable-grid'),
       ...(gridView ? [gridView] : []),
     ];
 

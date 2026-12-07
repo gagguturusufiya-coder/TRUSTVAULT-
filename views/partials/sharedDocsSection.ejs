@@ -4,12 +4,16 @@
       <h2 class="card-title">Shared With Me (<%= sharedDocs.length %>)</h2>
       <p class="subtitle">Documents shared with you by other users. Permissions are enforced on the server.</p>
     </div>
+    <div class="view-toggle" data-list-target="shared-list-view" data-grid-target="shared-grid-view" role="group" aria-label="Shared view mode">
+      <button type="button" class="view-mode-btn active" data-view-mode="list">List</button>
+      <button type="button" class="view-mode-btn" data-view-mode="grid">Grid</button>
+    </div>
   </div>
 
   <% if (sharedDocs.length === 0) { %>
     <div class="empty-state">No documents have been shared with you yet.</div>
   <% } else { %>
-    <div class="table-wrap">
+    <div id="shared-list-view" class="table-wrap">
       <table>
         <thead>
           <tr>
@@ -46,6 +50,33 @@
           <% }); %>
         </tbody>
       </table>
+    </div>
+
+    <div id="shared-grid-view" class="docs-grid sortable-grid hidden">
+      <% sharedDocs.forEach(function(doc) { 
+           const ts = new Date(doc.sharedAt || doc.createdAt).getTime();
+           const extLabel = (doc.originalName.split('.').pop() || 'FILE').toUpperCase().slice(0, 4);
+      %>
+        <article class="doc-grid-card doc-row" data-name="<%= doc.originalName.toLowerCase() %>" data-mime="<%= doc.mimeType.toLowerCase() %>" data-date="<%= ts %>">
+          <div class="doc-grid-top">
+            <span class="file-icon-box"><%= extLabel %></span>
+            <span class="badge <%= doc.permission === 'download' ? 'badge-download' : 'badge-view' %>">
+              <%= doc.permission === 'download' ? 'DOWNLOAD' : 'View Only' %>
+            </span>
+          </div>
+          <div>
+            <strong><%= doc.originalName %></strong>
+            <div class="subtitle"><%= doc.ownerLabel || 'Owner' %></div>
+            <div class="subtitle"><%= Math.ceil(doc.size / 1024) %> KB • <%= new Date(doc.sharedAt || doc.createdAt).toLocaleDateString() %></div>
+          </div>
+          <div class="actions-cell">
+            <button type="button" class="btn btn-secondary btn-sm preview-doc-btn" data-doc-id="<%= doc._id %>" data-doc-name="<%= doc.originalName %>" data-doc-mime="<%= doc.mimeType %>">View</button>
+            <% if (doc.permission === 'download') { %>
+              <a href="/api/documents/<%= doc._id %>/download" class="btn btn-primary btn-sm">Download</a>
+            <% } %>
+          </div>
+        </article>
+      <% }); %>
     </div>
   <% } %>
 </section>

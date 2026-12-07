@@ -35,46 +35,56 @@
   const nextBtn = document.getElementById('audit-next-btn');
   const pageInfo = document.getElementById('audit-page-info');
   const allRows = Array.from(document.querySelectorAll('.audit-row'));
+  const allCards = Array.from(document.querySelectorAll('.audit-card'));
 
   if (allRows.length > 0) {
     const PAGE_SIZE = 15;
     let currentPage = 1;
 
-    function renderAuditTable() {
+    function matchesFilters(el) {
       const q = (searchInput ? searchInput.value : '').trim().toLowerCase();
       const action = actionFilter ? actionFilter.value : '';
       const from = dateFrom ? dateFrom.value : '';
       const to = dateTo ? dateTo.value : '';
 
-      const matched = allRows.filter((row) => {
-        const rowSearch = row.getAttribute('data-search') || '';
-        const rowAction = row.getAttribute('data-action') || '';
-        const rowDate = row.getAttribute('data-date') || '';
+      const rowSearch = el.getAttribute('data-search') || '';
+      const rowAction = el.getAttribute('data-action') || '';
+      const rowDate = el.getAttribute('data-date') || '';
 
-        if (q && !rowSearch.includes(q)) return false;
-        if (action && rowAction !== action) return false;
-        if (from && rowDate < from) return false;
-        if (to && rowDate > to) return false;
-        return true;
+      if (q && !rowSearch.includes(q)) return false;
+      if (action && rowAction !== action) return false;
+      if (from && rowDate < from) return false;
+      if (to && rowDate > to) return false;
+      return true;
+    }
+
+    function renderAuditTable() {
+      const matchedIndices = [];
+      allRows.forEach((row, idx) => {
+        if (matchesFilters(row)) matchedIndices.push(idx);
       });
 
-      const totalPages = Math.max(1, Math.ceil(matched.length / PAGE_SIZE));
+      const totalPages = Math.max(1, Math.ceil(matchedIndices.length / PAGE_SIZE));
       if (currentPage > totalPages) currentPage = totalPages;
 
       allRows.forEach((row) => {
         row.style.display = 'none';
       });
+      allCards.forEach((card) => {
+        card.style.display = 'none';
+      });
 
       const start = (currentPage - 1) * PAGE_SIZE;
-      matched.slice(start, start + PAGE_SIZE).forEach((row) => {
-        row.style.display = '';
+      matchedIndices.slice(start, start + PAGE_SIZE).forEach((idx) => {
+        if (allRows[idx]) allRows[idx].style.display = '';
+        if (allCards[idx]) allCards[idx].style.display = '';
       });
 
       if (pageInfo) {
-        pageInfo.textContent = `Showing ${matched.length === 0 ? 0 : start + 1}–${Math.min(
+        pageInfo.textContent = `Showing ${matchedIndices.length === 0 ? 0 : start + 1}–${Math.min(
           start + PAGE_SIZE,
-          matched.length
-        )} of ${matched.length} events (Page ${currentPage}/${totalPages})`;
+          matchedIndices.length
+        )} of ${matchedIndices.length} events (Page ${currentPage}/${totalPages})`;
       }
       if (prevBtn) prevBtn.disabled = currentPage <= 1;
       if (nextBtn) nextBtn.disabled = currentPage >= totalPages;
