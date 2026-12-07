@@ -1035,6 +1035,7 @@ th {
 /* Auth Pages */
 .auth-wrapper {
   min-height: 100vh;
+  min-height: 100dvh;
   background-color: #020b1c;
   background-image: linear-gradient(rgba(2, 11, 28, 0.3), rgba(6, 43, 100, 0.35)),
     url('/images/trustvault-cyber-bg.jpg');
@@ -1054,7 +1055,7 @@ th {
   border-radius: var(--radius-lg);
   padding: 2.15rem;
   width: 100%;
-  max-width: 430px;
+  max-width: 440px;
   box-shadow: var(--shadow-lg);
 }
 
@@ -1283,6 +1284,10 @@ th {
 
 /* Responsive Breakpoints (Tablets & Phones) */
 @media (max-width: 960px) {
+  body,
+  .auth-wrapper {
+    background-attachment: scroll;
+  }
   .sidebar {
     transform: translateX(-100%);
     width: 256px;
@@ -1323,7 +1328,28 @@ th {
   .card {
     padding: 1rem;
   }
+  .auth-wrapper {
+    padding: 1rem 0.75rem;
+    align-items: flex-start;
+  }
   .auth-card {
-    padding: 1.5rem;
+    padding: 1.4rem 1.15rem;
+    max-width: 100%;
+  }
+  .auth-card h1 {
+    font-size: 1.3rem;
+  }
+  .auth-card input[type='text'],
+  .auth-card input[type='email'],
+  .auth-card input[type='password'],
+  .auth-card .btn,
+  .demo-panel-toggle {
+    min-height: 44px;
+    font-size: 1rem;
+  }
+  .demo-account-row {
+    min-height: 44px;
+    flex-wrap: wrap;
+    padding: 0.55rem 0.65rem;
   }
 }
