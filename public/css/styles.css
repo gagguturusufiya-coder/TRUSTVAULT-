@@ -9,12 +9,12 @@
   --accent: #22d3ee;
   --gradient-primary: linear-gradient(135deg, #38bdf8 0%, #0ea5e9 55%, #0284c7 100%);
   --gradient-primary-hover: linear-gradient(135deg, #22d3ee 0%, #0ea5e9 55%, #0369a1 100%);
-  --bg: #f1f5f9;
+  --bg: #f0f9ff;
   --bg-gradient: linear-gradient(135deg, #020b1c 0%, #062b64 100%);
-  --surface: #ffffff;
-  --border: #bae6fd;
+  --surface: rgba(224, 242, 254, 0.94);
+  --border: #7dd3fc;
   --text: #020b1c;
-  --muted: #64748b;
+  --muted: #334155;
   --success: #16a34a;
   --success-bg: #dcfce7;
   --error: #dc2626;
