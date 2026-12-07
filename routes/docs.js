@@ -315,7 +315,9 @@ function createDocsRouter() {
 
       const targetUser = await User.findByIdentifier(lookup);
       if (!targetUser) {
-        return res.status(404).json({ error: 'Target user not found' });
+        return res.status(404).json({
+          error: 'Recipient not found. The user must register a TrustVault account first.',
+        });
       }
 
       if (targetUser.id === doc.ownerId) {
