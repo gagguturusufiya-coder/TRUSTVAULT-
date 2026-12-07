@@ -34,7 +34,11 @@
     <% } %>
 
     <a href="/profile" class="user-menu-link" title="View account profile">
-      <span class="avatar-circle"><%= initials %></span>
+      <% if (currentUser.hasAvatar) { %>
+        <img src="/api/profile/avatar" alt="<%= displayName %>" class="avatar-circle avatar-img topbar-avatar-img" />
+      <% } else { %>
+        <span class="avatar-circle"><%= initials %></span>
+      <% } %>
       <span class="sidebar-user-meta"><%= displayName %></span>
     </a>
   </div>

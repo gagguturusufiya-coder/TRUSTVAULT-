@@ -15,6 +15,8 @@ function normalizeUser(snap) {
     googleId: data.googleId || null,
     authProvider: data.authProvider || 'local',
     role: data.role || 'user',
+    avatarPath: data.avatarPath || null,
+    avatarMimeType: data.avatarMimeType || null,
     createdAt: toDate(data.createdAt),
   };
 }
@@ -29,6 +31,8 @@ function toPublicJSON(user) {
     email: user.email,
     role: user.role,
     authProvider: user.authProvider,
+    hasAvatar: Boolean(user.avatarPath),
+    avatarUrl: user.avatarPath ? '/api/profile/avatar' : null,
     createdAt: user.createdAt,
   };
 }
@@ -96,6 +100,26 @@ const User = {
 
   async linkGoogleId(id, googleId) {
     await getDb().collection(COLLECTION).doc(id).update({ googleId });
+    return this.findById(id);
+  },
+
+  // Explicitly allow updating only display name and username (never role, email, or authProvider).
+  async updateProfile(id, { name, username }) {
+    await getDb()
+      .collection(COLLECTION)
+      .doc(id)
+      .update({
+        name: name.trim(),
+        username: username.trim().toLowerCase(),
+      });
+    return this.findById(id);
+  },
+
+  async updateAvatar(id, { avatarPath, avatarMimeType }) {
+    await getDb()
+      .collection(COLLECTION)
+      .doc(id)
+      .update({ avatarPath, avatarMimeType });
     return this.findById(id);
   },
 

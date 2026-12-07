@@ -14,6 +14,7 @@ const { createApiLimiter } = require('./middleware/rateLimit');
 const { createAuthRouter } = require('./routes/auth');
 const { createDocsRouter } = require('./routes/docs');
 const { createAuditRouter } = require('./routes/audit');
+const { createProfileRouter } = require('./routes/profile');
 const { createPagesRouter } = require('./routes/pages');
 const { notFoundHandler, errorHandler } = require('./middleware/errorHandler');
 
@@ -89,6 +90,7 @@ function createApp() {
   app.use('/api/documents', docsRouter);
   app.use('/api/audit', createAuditRouter());
   app.use('/api/admin/audit', createAuditRouter());
+  app.use('/api/profile', createProfileRouter());
   app.use('/', createPagesRouter());
 
   app.use(notFoundHandler);

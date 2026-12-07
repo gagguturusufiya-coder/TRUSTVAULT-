@@ -12,6 +12,8 @@ const AUDIT_ACTIONS = [
   'download',
   'delete',
   'denied',
+  'profile_update',
+  'avatar_update',
 ];
 
 function formatSeqDocId(seq) {
