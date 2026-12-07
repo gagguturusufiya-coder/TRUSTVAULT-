@@ -52,7 +52,18 @@ describe('Profile Page, Edit Profile & Avatar Upload', () => {
     expect(pageRes.status).toBe(200);
     expect(pageRes.text).toContain('Edit Profile');
     expect(pageRes.text).toContain('Change Photo');
+    expect(pageRes.text).toContain('id="profile-logout-btn"');
     expect(pageRes.text).toContain('accept="image/png,image/jpeg,image/webp"');
+
+    // Logout destroys session and redirects /profile to /login
+    const logoutRes = await alice.agent
+      .post('/api/auth/logout')
+      .set('x-csrf-token', alice.csrf);
+    expect(logoutRes.status).toBe(200);
+    expect((await alice.agent.get('/api/profile')).status).toBe(401);
+    const afterLogoutPage = await alice.agent.get('/profile');
+    expect(afterLogoutPage.status).toBe(302);
+    expect(afterLogoutPage.headers.location).toBe('/login');
   });
 
   test('PUT /api/profile updates name & username, blocks role/email spoofing, and persists across re-login', async () => {

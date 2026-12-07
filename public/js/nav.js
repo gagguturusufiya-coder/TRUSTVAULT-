@@ -55,10 +55,10 @@
     });
   }
 
-  const logoutBtn = document.getElementById('logout-btn');
-  if (logoutBtn) {
-    logoutBtn.addEventListener('click', async () => {
-      logoutBtn.disabled = true;
+  document.querySelectorAll('#logout-btn, [data-logout-btn]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      btn.disabled = true;
+      btn.textContent = 'Logging out...';
       try {
         await fetch('/api/auth/logout', {
           method: 'POST',
@@ -68,5 +68,5 @@
         window.location.href = '/login';
       }
     });
-  }
+  });
 })();
