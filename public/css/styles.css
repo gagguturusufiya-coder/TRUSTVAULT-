@@ -753,6 +753,8 @@ select {
   font-size: 0.9rem;
   background: var(--surface);
   color: var(--text);
+  -webkit-appearance: none;
+  appearance: none;
 }
 
 .inline-form {
@@ -806,6 +808,7 @@ select {
   font-weight: 600;
   cursor: pointer;
   min-height: 36px;
+  touch-action: manipulation;
   transition: background 0.15s ease, border-color 0.15s ease;
   text-decoration: none;
 }
@@ -920,6 +923,7 @@ select {
 /* Tables */
 .table-wrap {
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 table {
@@ -1305,12 +1309,7 @@ th {
   .mobile-menu-btn {
     display: inline-flex;
   }
-  .sidebar .brand-icon {
-  background: linear-gradient(135deg, #38bdf8 0%, #0284c7 100%);
-  box-shadow: 0 2px 8px rgba(56, 189, 248, 0.35);
-}
-
-.sidebar-toggle {
+  .sidebar-toggle {
     display: none;
   }
 }
@@ -1318,6 +1317,8 @@ th {
 @media (max-width: 640px) {
   .topbar {
     padding: 0.75rem 1rem;
+    padding-left: max(1rem, env(safe-area-inset-left));
+    padding-right: max(1rem, env(safe-area-inset-right));
   }
   .topbar-search {
     display: none;
@@ -1328,8 +1329,31 @@ th {
   .card {
     padding: 1rem;
   }
+  .filter-group input[type='search'],
+  .filter-group select,
+  .filter-group input[type='date'],
+  input[type='text'],
+  input[type='email'],
+  input[type='password'],
+  input[type='search'],
+  input[type='date'],
+  select {
+    max-width: 100%;
+    font-size: 1rem;
+    min-height: 44px;
+  }
+  .toast-container {
+    left: 0.75rem;
+    right: 0.75rem;
+    max-width: none;
+  }
+  .preview-frame {
+    height: 55vh;
+    max-height: 460px;
+  }
   .auth-wrapper {
-    padding: 1rem 0.75rem;
+    padding: max(1rem, env(safe-area-inset-top)) max(0.75rem, env(safe-area-inset-right))
+      max(1rem, env(safe-area-inset-bottom)) max(0.75rem, env(safe-area-inset-left));
     align-items: flex-start;
   }
   .auth-card {
@@ -1339,9 +1363,6 @@ th {
   .auth-card h1 {
     font-size: 1.3rem;
   }
-  .auth-card input[type='text'],
-  .auth-card input[type='email'],
-  .auth-card input[type='password'],
   .auth-card .btn,
   .demo-panel-toggle {
     min-height: 44px;
