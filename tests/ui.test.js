@@ -189,5 +189,12 @@ describe('Milestone 5: Minimal EJS UI Pages', () => {
     const aliceAudit = await alice.agent.get('/audit');
     expect(aliceAudit.status).toBe(200);
     expect(aliceAudit.text).toContain('id="audit-grid-view"');
+    expect(aliceAudit.text).toContain('policy.pdf');
+    expect(aliceAudit.text).not.toContain('<th>Hash</th>');
+    expect(aliceAudit.text).toContain('Filter by Date');
+    expect(aliceAudit.text).not.toContain('id="audit-date-to"');
+    expect(aliceAudit.text).toContain('id="audit-sort"');
+    expect(aliceAudit.text).toContain('Name (A-Z)');
+    expect(aliceAudit.text).toMatch(/\d{4}-\d{2}-\d{2}, \d{2}:\d{2}/);
   });
 });

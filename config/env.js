@@ -11,6 +11,7 @@ const DEFAULT_MAX_UPLOAD_BYTES = 10 * 1024 * 1024; // 10 MB
 const envSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
+    HOST: z.string().trim().min(1).default('0.0.0.0'),
     PORT: z.coerce.number().int().min(1).max(65535).default(3000),
     FIREBASE_PROJECT_ID: z.string().trim().optional().or(z.literal('')),
     FIREBASE_CLIENT_EMAIL: z.string().trim().optional().or(z.literal('')),

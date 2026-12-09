@@ -1,4 +1,5 @@
 const path = require('path');
+const zlib = require('zlib');
 const express = require('express');
 const session = require('express-session');
 const helmet = require('helmet');
@@ -35,7 +36,21 @@ function createApp() {
     app.set('trust proxy', 1);
   }
 
-  app.use(helmet());
+  app.use(
+    helmet({
+      // In non-production HTTP (e.g. mobile testing over LAN IP), avoid upgrading local asset
+      // requests to HTTPS or emitting origin-isolation headers that require a trustworthy origin.
+      contentSecurityPolicy: env.isProduction
+        ? undefined
+        : {
+            directives: {
+              'upgrade-insecure-requests': null,
+            },
+          },
+      crossOriginOpenerPolicy: env.isProduction ? undefined : false,
+      originAgentCluster: env.isProduction,
+    })
+  );
   // Enforce strict origin allowlist when CORS_ORIGIN is configured; never use wildcard with credentials.
   if (env.corsOrigins.length > 0) {
     app.use(
@@ -50,8 +65,64 @@ function createApp() {
       })
     );
   }
-  // Serve only static UI CSS/JS assets; user documents are never stored on disk.
-  app.use(express.static(path.join(__dirname, 'public')));
+  // Compress buffered HTML, JSON, and text responses >= 1 KB without interfering with file streams.
+  app.use((req, res, next) => {
+    const acceptEncoding = req.headers['accept-encoding'] || '';
+    if (!/\bgzip\b/i.test(acceptEncoding)) {
+      return next();
+    }
+
+    const origSend = res.send.bind(res);
+    res.send = function (body) {
+      if (res.headersSent || res.getHeader('Content-Encoding')) {
+        return origSend(body);
+      }
+
+      const buf = Buffer.isBuffer(body)
+        ? body
+        : typeof body === 'string'
+        ? Buffer.from(body, 'utf8')
+        : null;
+
+      if (!buf || buf.length < 1024) {
+        return origSend(body);
+      }
+
+      const contentType = String(res.getHeader('Content-Type') || '');
+      const looksTextOrJson =
+        !contentType ||
+        /^(text\/|application\/(json|javascript|xml)|image\/svg\+xml)/i.test(contentType);
+
+      if (!looksTextOrJson) {
+        return origSend(body);
+      }
+
+      if (!contentType && typeof body === 'string') {
+        res.type('html');
+      }
+
+      return zlib.gzip(buf, (err, compressed) => {
+        if (err || res.headersSent) {
+          return origSend(body);
+        }
+        res.removeHeader('Content-Length');
+        res.setHeader('Content-Encoding', 'gzip');
+        res.setHeader('Vary', 'Accept-Encoding');
+        return res.end(compressed);
+      });
+    };
+
+    return next();
+  });
+
+  // Serve only static UI CSS/JS assets with browser caching; user documents are never stored on disk.
+  app.use(
+    express.static(path.join(__dirname, 'public'), {
+      maxAge: env.isProduction ? '7d' : '1h',
+      etag: true,
+      lastModified: true,
+    })
+  );
   app.use(express.json({ limit: '1mb' }));
   app.use(express.urlencoded({ extended: false, limit: '1mb' }));
 

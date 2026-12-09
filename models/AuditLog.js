@@ -14,6 +14,8 @@ const AUDIT_ACTIONS = [
   'denied',
   'profile_update',
   'avatar_update',
+  'password_change',
+  'password_reset',
 ];
 
 function formatSeqDocId(seq) {

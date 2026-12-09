@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="csrf-token" content="<%= csrfToken %>" />
   <title>Shared With Me — TrustVault</title>
+  <link rel="preload" href="/css/styles.css" as="style" />
   <link rel="stylesheet" href="/css/styles.css" />
 </head>
 <body>
@@ -42,7 +43,7 @@
   </div>
 
   <%- include('partials/docModals') %>
-  <script src="/js/nav.js"></script>
-  <script src="/js/dashboard.js"></script>
+  <script src="/js/nav.js" defer></script>
+  <script src="/js/dashboard.js" defer></script>
 </body>
 </html>

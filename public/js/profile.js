@@ -113,6 +113,75 @@
     });
   }
 
+  // Change Password Modal
+  const changePwdBtn = document.getElementById('change-password-btn');
+  const changePwdForm = document.getElementById('change-password-form');
+  const changePwdErr = document.getElementById('change-password-error');
+
+  if (changePwdBtn) {
+    changePwdBtn.addEventListener('click', () => {
+      if (changePwdErr) changePwdErr.classList.remove('show');
+      if (changePwdForm) changePwdForm.reset();
+      openModal('change-password-modal');
+    });
+  }
+
+  if (changePwdForm) {
+    changePwdForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const currentPassword = document.getElementById('current-password').value;
+      const newPassword = document.getElementById('new-password').value;
+      const confirmPassword = document.getElementById('confirm-new-password').value;
+      const savePwdBtn = document.getElementById('save-password-btn');
+
+      if (changePwdErr) changePwdErr.classList.remove('show');
+
+      if (newPassword.length < 8) {
+        changePwdErr.textContent = 'New password must be at least 8 characters long.';
+        changePwdErr.classList.add('show');
+        return;
+      }
+      if (newPassword !== confirmPassword) {
+        changePwdErr.textContent = 'New passwords do not match.';
+        changePwdErr.classList.add('show');
+        return;
+      }
+
+      savePwdBtn.disabled = true;
+      savePwdBtn.textContent = 'Updating...';
+
+      try {
+        const res = await fetch('/api/profile/password', {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-csrf-token': getCsrfToken(),
+          },
+          body: JSON.stringify({ currentPassword, newPassword }),
+        });
+
+        const data = await res.json();
+        if (!res.ok) {
+          changePwdErr.textContent = data.error || 'Failed to update password.';
+          changePwdErr.classList.add('show');
+          savePwdBtn.disabled = false;
+          savePwdBtn.textContent = 'Update Password';
+          return;
+        }
+
+        closeModal('change-password-modal');
+        savePwdBtn.disabled = false;
+        savePwdBtn.textContent = 'Update Password';
+        showStatus('success', data.message || 'Password updated successfully.');
+      } catch (err) {
+        changePwdErr.textContent = 'Network error while updating password.';
+        changePwdErr.classList.add('show');
+        savePwdBtn.disabled = false;
+        savePwdBtn.textContent = 'Update Password';
+      }
+    });
+  }
+
   // Native File Explorer trigger for Change Photo / Avatar click
   const fileInput = document.getElementById('avatar-file-input');
   const changePhotoBtn = document.getElementById('change-photo-btn');

@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="csrf-token" content="<%= csrfToken %>" />
   <title>My Documents — TrustVault</title>
+  <link rel="preload" href="/css/styles.css" as="style" />
   <link rel="stylesheet" href="/css/styles.css" />
 </head>
 <body>
@@ -18,20 +19,7 @@
         <div id="dash-error" class="alert alert-error"></div>
         <div id="dash-success" class="alert alert-success"></div>
 
-        <section class="card">
-          <div class="card-header">
-            <h2 class="card-title">Upload Document</h2>
-            <span class="subtitle">Private by default • Max 10 MB • PDF, Office, TXT, PNG, JPG</span>
-          </div>
-          <form id="upload-form" class="inline-form">
-            <input type="file" id="file-input" name="file" accept=".pdf,.doc,.docx,.txt,.xls,.xlsx,.ppt,.pptx,.png,.jpg,.jpeg" required style="flex:1; min-width:220px;" />
-            <button type="submit" id="upload-submit" class="btn btn-primary">Upload Private File</button>
-          </form>
-          <div id="upload-progress-wrap" class="progress-wrap">
-            <div class="progress-track"><div id="upload-progress-fill" class="progress-fill"></div></div>
-            <div id="upload-progress-label" class="progress-label">Uploading... 0%</div>
-          </div>
-        </section>
+        <%- include('partials/uploadSection') %>
 
         <div class="toolbar">
           <div class="filter-group">
@@ -60,7 +48,7 @@
   </div>
 
   <%- include('partials/docModals') %>
-  <script src="/js/nav.js"></script>
-  <script src="/js/dashboard.js"></script>
+  <script src="/js/nav.js" defer></script>
+  <script src="/js/dashboard.js" defer></script>
 </body>
 </html>

@@ -30,6 +30,8 @@ const shareSchema = z
 
 async function enrichUsersForLogs(logs) {
   const userCache = new Map();
+  const docCache = new Map();
+
   async function loadUser(id) {
     if (!id) return null;
     if (!userCache.has(id)) {
@@ -42,11 +44,21 @@ async function enrichUsersForLogs(logs) {
     return userCache.get(id);
   }
 
+  async function loadDocName(docId) {
+    if (!docId) return null;
+    if (!docCache.has(docId)) {
+      const doc = await Document.findById(docId);
+      docCache.set(docId, doc ? doc.originalName : 'Document deleted');
+    }
+    return docCache.get(docId);
+  }
+
   return Promise.all(
     logs.map(async (l) => ({
       ...l,
       actor: await loadUser(l.actor),
       targetUser: await loadUser(l.targetUser),
+      documentName: await loadDocName(l.documentId),
     }))
   );
 }
@@ -83,8 +95,12 @@ async function handleDocumentStream(req, res, next, action) {
     });
 
     const disposition = action === 'view' ? 'inline' : 'attachment';
+    const encodedName = encodeURIComponent(doc.originalName).replace(/['()]/g, escape).replace(/\*/g, '%2A');
     res.setHeader('Content-Type', doc.mimeType);
-    res.setHeader('Content-Disposition', `${disposition}; filename="${doc.originalName}"`);
+    res.setHeader(
+      'Content-Disposition',
+      `${disposition}; filename="${doc.originalName}"; filename*=UTF-8''${encodedName}`
+    );
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cache-Control', 'no-store');
 

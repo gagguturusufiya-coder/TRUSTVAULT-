@@ -7,6 +7,9 @@
     "start": "node server.js",
     "test": "jest --runInBand"
   },
+  "engines": {
+    "node": ">=20.0.0"
+  },
   "jest": {
     "testEnvironment": "node",
     "testTimeout": 30000

@@ -1,0 +1,44 @@
+<section class="card">
+  <div class="card-header">
+    <div>
+      <h2 class="card-title">Upload Document</h2>
+      <p class="subtitle">Private by default &bull; Max 10 MB &bull; Supported formats: PDF, DOC, DOCX, TXT, XLS, XLSX, PPT, PPTX, PNG, JPG, JPEG</p>
+    </div>
+  </div>
+  <form id="upload-form">
+    <div id="drop-zone" class="drop-zone" tabindex="0" role="button" aria-label="Drag and drop a file here or click to browse">
+      <div class="drop-zone-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+          <polyline points="17 8 12 3 7 8" />
+          <line x1="12" y1="3" x2="12" y2="15" />
+        </svg>
+      </div>
+      <div class="drop-zone-text">
+        <strong>Drag &amp; drop your document here</strong>
+        <span>or choose a file from your device</span>
+      </div>
+      <div class="drop-zone-controls">
+        <input type="file" id="file-input" name="file" accept=".pdf,.doc,.docx,.txt,.xls,.xlsx,.ppt,.pptx,.png,.jpg,.jpeg" />
+        <button type="submit" id="upload-submit" class="btn btn-primary">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="17 8 12 3 7 8" />
+            <line x1="12" y1="3" x2="12" y2="15" />
+          </svg>
+          <span>Upload</span>
+        </button>
+      </div>
+      <p class="upload-privacy-note">Your documents are private by default. Only you can access them unless you explicitly share them.</p>
+      <div id="selected-file-info" class="selected-file-info hidden" aria-live="polite">
+        <span id="selected-file-name" class="selected-file-name"></span>
+        <span id="selected-file-meta" class="selected-file-meta"></span>
+        <button type="button" id="clear-selected-file" class="link-btn" aria-label="Clear selected file">Clear</button>
+      </div>
+    </div>
+  </form>
+  <div id="upload-progress-wrap" class="progress-wrap">
+    <div class="progress-track"><div id="upload-progress-fill" class="progress-fill"></div></div>
+    <div id="upload-progress-label" class="progress-label">Uploading... 0%</div>
+  </div>
+</section>

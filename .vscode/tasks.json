@@ -1,0 +1,42 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "TrustVault: Auto-Start & Preview",
+      "type": "shell",
+      "command": "node scripts/dev-preview.js",
+      "isBackground": true,
+      "runOptions": {
+        "runOn": "folderOpen",
+        "instanceLimit": 1
+      },
+      "presentation": {
+        "reveal": "silent",
+        "panel": "dedicated",
+        "clear": false,
+        "close": false
+      },
+      "problemMatcher": {
+        "owner": "trustvault",
+        "pattern": {
+          "regexp": "^$"
+        },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "^\\[preview\\] Starting TrustVault server|^\\[preview\\] TrustVault is already running",
+          "endsPattern": "TrustVault listening on|\\[preview\\] Opened http"
+        }
+      }
+    },
+    {
+      "label": "TrustVault: Open Preview in Browser",
+      "type": "shell",
+      "command": "node scripts/dev-preview.js --open-only",
+      "presentation": {
+        "reveal": "never",
+        "panel": "shared"
+      },
+      "problemMatcher": []
+    }
+  ]
+}

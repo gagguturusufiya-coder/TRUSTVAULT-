@@ -6,7 +6,7 @@ TrustVault is a security-focused document-sharing web application built with Nod
 
 ## Features
 
-- **Accounts, Profile & Authentication**: Email/password signup and login (`bcrypt` cost 12), public Google OAuth 2.0 sign-in, server-side sessions (`express-session` + `FirestoreSessionStore`), session regeneration on login/signup, idempotent admin seeding via environment variables, and an interactive **Profile** page with name/username editing and magic-byte-verified avatar uploads (5 MB limit).
+- **Accounts, Profile & Authentication**: Email/password signup and login (`bcrypt` cost 12), **Forgot Password / Reset Password** (single-use SHA-256 hashed 15-minute `passwordResets` tokens), **Change Password**, public Google OAuth 2.0 sign-in (with proxy-aware HTTPS callback resolution), server-side sessions (`express-session` + `FirestoreSessionStore`), session regeneration on login/signup, idempotent admin seeding via environment variables, and a right-side slide-out **Profile** drawer inside Dashboard (plus `/profile`) with name/username editing and magic-byte-verified avatar uploads (5 MB limit).
 - **Private-by-Default Document Storage**: Files uploaded via Multer `memoryStorage` (10 MB max, allowlist: PDF, DOC, DOCX, TXT, XLS, XLSX, PPT, PPTX, PNG, JPG, JPEG) and stored privately in Firebase Storage (Blaze plan) or private 512 KB chunked Firestore storage (`fileChunks`, Spark free plan)—never on local disk or public URLs.
 - **Granular Sharing & Immediate Revocation**: Owners share one document per target user (`view` or `download` level, enforced by deterministic `shares` document ID `${documentId}_${userId}`). Revocation marks `status: 'revoked'` + `revokedAt` and takes effect immediately on the next request.
 - **Centralized Policy Gate (`authorize`)**: Every `/view`, `/download`, `/share`, `/revoke`, and `/delete` route calls `services/policy.js` (`authorize(user, doc, action)`). Unshared documents return `404` so document existence is not leaked.
@@ -21,7 +21,7 @@ TrustVault is a security-focused document-sharing web application built with Nod
 - **Database & File Storage**: Firebase Cloud Firestore + Firebase Storage (`firebase-admin`)
 - **Sessions & Auth**: `express-session`, `FirestoreSessionStore`, `bcrypt`, `passport`, `passport-google-oauth20`
 - **Security & Validation**: `helmet`, `cors`, `express-rate-limit`, `express-mongo-sanitize`, `zod`, custom session-backed CSRF middleware
-- **UI**: Server-rendered EJS templates + CSP-safe external CSS/JS (`public/`) with a Cybersecurity Sky-Blue & Navy theme (`public/images/trustvault-cyber-bg.jpg` full-screen background, `#172554`/`#38BDF8` collapsible sidebar, soft sky-blue cards, expandable **Demo Accounts** autofill panel on `/login`, summary stat cards, search/filter/sort, **List | Grid** toggles across all data views, upload progress bar, Share/Preview/History modals, and Profile management with Logout).
+- **UI**: Server-rendered EJS templates + CSP-safe external CSS/JS (`public/`) with a solid `#5A04E5` violet auth/page backdrop, `#172554`/`#38BDF8` collapsible sidebar, crisp white cards, expandable **Demo Accounts** autofill panel and **Forgot Password** modal on `/login`, summary stat cards, **Drag-and-Drop** document upload (`Upload` button + privacy note + full supported-formats list), rotating dropdown arrows (`▼`/`▲`) across all `<select>` filters, **List | Grid** toggles across all data views, Share/Preview/History modals, Audit Trail (`1..N` sequential numbering, `YYYY-MM-DD, HH:mm` UTC timestamps, exact document filenames, full IPv4/IPv6 addresses, single **Filter by Date**, **Sort By** dropdown), and a right-side slide-out **Profile** drawer inside Dashboard.
 - **Testing**: Jest + Supertest (with in-memory Firestore/Storage adapter in `NODE_ENV=test`)
 
 ```text
@@ -56,8 +56,9 @@ trustvault/
 │   ├── policy.js              # Centralized authorize(user, doc, action)
 │   ├── sessionStore.js        # FirestoreSessionStore for express-session
 │   └── storageService.js      # Firebase Storage & Firestore chunked storage helpers
-├── tests/                     # 7 Jest + Supertest suites (51 tests)
+├── tests/                     # 7 Jest + Supertest suites (53 tests)
 ├── views/                     # EJS templates (login, signup, dashboard, documents, shared, audit, profile)
+└── render.yaml                # Render Blueprint for HTTPS production deployment
 ├── app.js                     # Express app factory
 └── server.js                  # Entrypoint
 ```
@@ -146,21 +147,21 @@ Tests run against the built-in in-memory Firestore and Storage test adapter in `
 npm test
 ```
 
-Test suites (51 tests total; see [SECURITY_TEST_PLAN.md](SECURITY_TEST_PLAN.md) for scenario mapping):
+Test suites (53 tests total; see [SECURITY_TEST_PLAN.md](SECURITY_TEST_PLAN.md) for scenario mapping):
 - `tests/health.test.js` — Environment validation (`MAX_FILE_SIZE`, `CORS_ORIGIN`, Spark-plan fallback), `/health`, storage initialization, safe 404s
 - `tests/auth.test.js` — Bcrypt hashing, `/register` & `/signup`, login/logout, session regeneration, session expiration, Firestore `Timestamp` handling, Google OAuth, NoSQL sanitization, rate limiting
 - `tests/gates.test.js` — Security gates G1–G4, `/api/documents/*`, active/revoked `Share` status, immediate revocation
 - `tests/hardening.test.js` — Upload size/extension/MIME validation, filename sanitization, CSRF checks, multi-chunk Firestore fallback, `STORAGE_BACKEND=firebase` 503 handling
 - `tests/audit.test.js` — Hash chain, `AuditHead` tail-truncation detection, append-only enforcement, tamper detection, Firestore transaction concurrency, `/api/documents/:id/audit`, `/api/admin/audit/verify`
-- `tests/ui.test.js` — EJS views, sidebar navigation, summary cards, `/documents`, `/shared`, `/profile`, search/filter, modals, admin verify button
-- `tests/profile.test.js` — Profile auth, `PUT /api/profile` (name/username updates, role/email spoofing protection, cross-user isolation), and `POST/GET /api/profile/avatar` (5 MB limit, magic-byte validation, audit chain integrity)
+- `tests/ui.test.js` — EJS views, sidebar navigation, summary cards, `/documents`, `/shared`, `/profile`, Audit Trail (`policy.pdf` document names, `YYYY-MM-DD, HH:mm` timestamps, `Filter by Date`, `Sort By`), search/filter, modals, admin verify button
+- `tests/profile.test.js` — Profile auth & inline rendering (`Content-Disposition: inline`), `PUT /api/profile` (name/username updates, role/email spoofing protection, cross-user isolation), `PUT /api/profile/password`, `POST /api/auth/forgot-password` & `/reset-password`, and `POST/GET /api/profile/avatar` (5 MB limit, magic-byte validation, audit chain integrity)
 
 ---
 
 ## API Endpoints
 
-- **Auth**: `POST /api/auth/register`, `POST /api/auth/signup`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`, `GET /api/auth/csrf`, `GET /api/auth/google`, `GET /api/auth/google/callback`
-- **Profile**: `GET /api/profile`, `PUT /api/profile`, `POST /api/profile/avatar`, `GET /api/profile/avatar`
+- **Auth**: `POST /api/auth/register`, `POST /api/auth/signup`, `POST /api/auth/login`, `POST /api/auth/logout`, `POST /api/auth/logout-all`, `POST /api/auth/forgot-password`, `POST /api/auth/reset-password`, `GET /api/auth/me`, `GET /api/auth/csrf`, `GET /api/auth/google`, `GET /api/auth/google/callback`
+- **Profile**: `GET /api/profile`, `PUT /api/profile`, `PUT /api/profile/password`, `POST /api/profile/avatar`, `GET /api/profile/avatar`
 - **Documents & Sharing**: `POST /api/documents/upload` (and `POST /api/docs`), `GET /api/documents/mine`, `GET /api/documents/shared` (and `GET /api/docs`), `GET /api/documents/:id/view`, `GET /api/documents/:id/download`, `DELETE /api/documents/:id`, `POST /api/documents/:id/share`, `GET /api/documents/:id/shares`, `DELETE /api/documents/:id/shares/:shareId` (and `DELETE /api/docs/:id/share/:userId`)
 - **Audit**: `GET /api/documents/:id/audit`, `GET /api/audit`, `GET /api/admin/audit/verify` (and `GET /api/audit/verify`)
 - **Pages**: `/login`, `/signup`, `/dashboard`, `/documents`, `/shared`, `/audit`, `/profile`

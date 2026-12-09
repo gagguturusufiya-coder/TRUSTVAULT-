@@ -2,6 +2,45 @@ const { getDb, toDate } = require('../config/firebase');
 
 const COLLECTION = 'users';
 
+const DEFAULT_SETTINGS = {
+  notifications: {
+    documentUpload: true,
+    documentSharing: true,
+    documentAccess: true,
+    securityAlerts: true,
+  },
+  appearance: 'system',
+};
+
+function mergeSettings(raw) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const notif = src.notifications && typeof src.notifications === 'object' ? src.notifications : {};
+  const appearance = ['light', 'dark', 'system'].includes(src.appearance)
+    ? src.appearance
+    : DEFAULT_SETTINGS.appearance;
+  return {
+    notifications: {
+      documentUpload:
+        typeof notif.documentUpload === 'boolean'
+          ? notif.documentUpload
+          : DEFAULT_SETTINGS.notifications.documentUpload,
+      documentSharing:
+        typeof notif.documentSharing === 'boolean'
+          ? notif.documentSharing
+          : DEFAULT_SETTINGS.notifications.documentSharing,
+      documentAccess:
+        typeof notif.documentAccess === 'boolean'
+          ? notif.documentAccess
+          : DEFAULT_SETTINGS.notifications.documentAccess,
+      securityAlerts:
+        typeof notif.securityAlerts === 'boolean'
+          ? notif.securityAlerts
+          : DEFAULT_SETTINGS.notifications.securityAlerts,
+    },
+    appearance,
+  };
+}
+
 function normalizeUser(snap) {
   if (!snap || !snap.exists) return null;
   const data = snap.data();
@@ -17,6 +56,7 @@ function normalizeUser(snap) {
     role: data.role || 'user',
     avatarPath: data.avatarPath || null,
     avatarMimeType: data.avatarMimeType || null,
+    settings: mergeSettings(data.settings),
     createdAt: toDate(data.createdAt),
   };
 }
@@ -33,6 +73,7 @@ function toPublicJSON(user) {
     authProvider: user.authProvider,
     hasAvatar: Boolean(user.avatarPath),
     avatarUrl: user.avatarPath ? '/api/profile/avatar' : null,
+    settings: mergeSettings(user.settings),
     createdAt: user.createdAt,
   };
 }
@@ -121,6 +162,61 @@ const User = {
       .doc(id)
       .update({ avatarPath, avatarMimeType });
     return this.findById(id);
+  },
+
+  async updatePassword(id, passwordHash) {
+    await getDb()
+      .collection(COLLECTION)
+      .doc(id)
+      .update({ passwordHash });
+    return this.findById(id);
+  },
+
+  async updateSettings(id, settings) {
+    const merged = mergeSettings(settings);
+    await getDb()
+      .collection(COLLECTION)
+      .doc(id)
+      .update({ settings: merged });
+    return this.findById(id);
+  },
+
+  DEFAULT_SETTINGS,
+
+  async createPasswordReset({ userId, email, tokenHash, expiresAt }) {
+    const docRef = getDb().collection('passwordResets').doc();
+    await docRef.set({
+      userId,
+      email: email.trim().toLowerCase(),
+      tokenHash,
+      expiresAt,
+      used: false,
+      createdAt: new Date(),
+    });
+    return docRef.id;
+  },
+
+  async findValidPasswordReset(tokenHash) {
+    const snap = await getDb()
+      .collection('passwordResets')
+      .where('tokenHash', '==', tokenHash)
+      .limit(1)
+      .get();
+    if (snap.empty) return null;
+    const doc = snap.docs[0];
+    const data = doc.data();
+    const expiresAt = toDate(data.expiresAt);
+    if (data.used || !expiresAt || expiresAt.getTime() <= Date.now()) {
+      return null;
+    }
+    return { id: doc.id, ...data, expiresAt };
+  },
+
+  async markPasswordResetUsed(resetId) {
+    await getDb().collection('passwordResets').doc(resetId).update({
+      used: true,
+      usedAt: new Date(),
+    });
   },
 
   async countByEmail(email) {

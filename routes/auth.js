@@ -39,6 +39,18 @@ const loginSchema = z.object({
   password: z.string().min(1, 'Password is required').max(128),
 });
 
+const forgotPasswordSchema = z.object({
+  email: z.string().trim().email('Please enter a valid email address'),
+});
+
+const resetPasswordSchema = z.object({
+  token: z.string().trim().min(16, 'Invalid or missing reset token').max(256),
+  newPassword: z
+    .string()
+    .min(8, 'New password must be at least 8 characters')
+    .max(128, 'New password must be at most 128 characters'),
+});
+
 /**
  * Regenerate the session ID on authentication to prevent session fixation,
  * and issue a fresh CSRF token bound to the new session.
@@ -189,14 +201,161 @@ function createAuthRouter() {
     }
   });
 
+  router.post('/logout-all', requireAuth, csrfProtection, async (req, res, next) => {
+    try {
+      await recordAudit({
+        actor: req.user.id,
+        action: 'logout',
+        ip: getClientIp(req),
+      });
+      if (req.sessionStore && typeof req.sessionStore.destroyAllForUser === 'function') {
+        await req.sessionStore.destroyAllForUser(req.user.id);
+      }
+      req.session.destroy((err) => {
+        if (err) return next(err);
+        res.clearCookie('trustvault.sid');
+        return res.status(200).json({ message: 'Logged out from all devices' });
+      });
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  router.post('/forgot-password', authLimiter, csrfProtection, async (req, res, next) => {
+    try {
+      const parsed = forgotPasswordSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: parsed.error.issues[0].message });
+      }
+
+      const email = parsed.data.email.toLowerCase();
+      const user = await User.findByEmail(email);
+
+      let resetUrl = null;
+      if (user) {
+        const rawToken = crypto.randomBytes(32).toString('hex');
+        const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+        const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
+        await User.createPasswordReset({
+          userId: user.id,
+          email,
+          tokenHash,
+          expiresAt,
+        });
+
+        const origin = getRequestOrigin(req);
+        resetUrl = `${origin}/login?resetToken=${rawToken}`;
+        if (process.env.NODE_ENV !== 'test') {
+          console.info(`[TrustVault Password Reset] ${email}: ${resetUrl}`);
+        }
+      }
+
+      const payload = {
+        message: 'If an account exists for that email, a password reset link has been generated.',
+      };
+      // In non-production environments (without SMTP), expose the reset link for local testing.
+      if (process.env.NODE_ENV !== 'production' && resetUrl) {
+        payload.resetUrl = resetUrl;
+      }
+      return res.status(200).json(payload);
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  router.post('/reset-password', authLimiter, csrfProtection, async (req, res, next) => {
+    try {
+      const parsed = resetPasswordSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: parsed.error.issues[0].message });
+      }
+
+      const tokenHash = crypto.createHash('sha256').update(parsed.data.token).digest('hex');
+      const resetRecord = await User.findValidPasswordReset(tokenHash);
+      if (!resetRecord) {
+        return res.status(400).json({ error: 'Password reset link is invalid or has expired.' });
+      }
+
+      const passwordHash = await bcrypt.hash(parsed.data.newPassword, BCRYPT_ROUNDS);
+      await User.updatePassword(resetRecord.userId, passwordHash);
+      await User.markPasswordResetUsed(resetRecord.id);
+
+      await recordAudit({
+        actor: resetRecord.userId,
+        action: 'password_reset',
+        ip: getClientIp(req),
+      });
+
+      return res.status(200).json({ message: 'Password has been reset successfully. You can now sign in.' });
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  function getRequestOrigin(req) {
+    const proto = (req.get('x-forwarded-proto') || req.protocol || 'http')
+      .split(',')[0]
+      .trim();
+    const host = (req.get('x-forwarded-host') || req.get('host') || '')
+      .split(',')[0]
+      .trim();
+    return host ? `${proto}://${host}` : '';
+  }
+
+  function isPrivateLanHost(hostHeader) {
+    const hostname = (hostHeader || '').split(':')[0].trim().toLowerCase();
+    if (!hostname) return false;
+    if (hostname.endsWith('.local')) return true;
+    if (/^10\./.test(hostname)) return true;
+    if (/^192\.168\./.test(hostname)) return true;
+    if (/^172\.(1[6-9]|2\d|3[01])\./.test(hostname)) return true;
+    return false;
+  }
+
+  function resolveGoogleCallbackUrl(req, env) {
+    const configured = env.GOOGLE_CALLBACK_URL || '/api/auth/google/callback';
+    const origin = getRequestOrigin(req);
+    if (!origin) return configured;
+
+    if (configured.startsWith('/')) {
+      return `${origin}${configured}`;
+    }
+
+    const host = (req.get('x-forwarded-host') || req.get('host') || '')
+      .split(',')[0]
+      .trim();
+    const isLocalConfigured = /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(configured);
+
+    // If accessed over a public HTTPS host (Render, tunnel, custom domain), always callback to the same origin.
+    if (origin.startsWith('https://') && isLocalConfigured) {
+      return `${origin}/api/auth/google/callback`;
+    }
+    if (host && !isPrivateLanHost(host) && isLocalConfigured) {
+      return `${origin}/api/auth/google/callback`;
+    }
+    return configured;
+  }
+
   router.get('/google', (req, res, next) => {
     const env = getEnv();
     if (!env.googleOAuthEnabled) {
       return res.status(503).json({ error: 'Google OAuth is not configured' });
     }
+    const host = (req.get('x-forwarded-host') || req.get('host') || '')
+      .split(',')[0]
+      .trim();
+    const isLocalConfigured = /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(
+      env.GOOGLE_CALLBACK_URL || ''
+    );
+    if (isPrivateLanHost(host) && isLocalConfigured) {
+      return res.redirect('/login?error=oauth_lan_unsupported');
+    }
+
+    const callbackURL = resolveGoogleCallbackUrl(req, env);
     return passport.authenticate('google', {
       scope: ['profile', 'email'],
       session: false,
+      callbackURL,
     })(req, res, next);
   });
 
@@ -206,9 +365,10 @@ function createAuthRouter() {
       return res.status(503).json({ error: 'Google OAuth is not configured' });
     }
 
+    const callbackURL = resolveGoogleCallbackUrl(req, env);
     return passport.authenticate(
       'google',
-      { session: false },
+      { session: false, callbackURL },
       async (err, user, info) => {
         if (err || !user) {
           if (process.env.NODE_ENV !== 'test') {

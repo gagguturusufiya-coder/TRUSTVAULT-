@@ -199,4 +199,72 @@ describe('Profile Page, Edit Profile & Avatar Upload', () => {
     const verify = await verifyAuditChain();
     expect(verify.valid).toBe(true);
   });
+
+  test('GET /profile renders inline HTML (never triggers download) and PUT /api/profile/password updates password', async () => {
+    const app = createApp();
+    const alice = await signupAndGetAgent(app, { username: 'alice', email: 'alice@example.com' });
+
+    const profileRes = await alice.agent.get('/profile');
+    expect(profileRes.status).toBe(200);
+    expect(profileRes.headers['content-type']).toContain('text/html');
+    expect(profileRes.headers['content-disposition']).toBe('inline');
+    expect(profileRes.text).toContain('Change Password');
+
+    const wrongPwd = await alice.agent
+      .put('/api/profile/password')
+      .set('x-csrf-token', alice.csrf)
+      .send({ currentPassword: 'WrongPassword!', newPassword: 'NewStrongPassword123!' });
+    expect(wrongPwd.status).toBe(401);
+
+    const okPwd = await alice.agent
+      .put('/api/profile/password')
+      .set('x-csrf-token', alice.csrf)
+      .send({ currentPassword: 'StrongPassword123!', newPassword: 'NewStrongPassword123!' });
+    expect(okPwd.status).toBe(200);
+
+    // Login with the new password works
+    const loginAgent = request.agent(app);
+    const loginCsrf = (await loginAgent.get('/api/auth/csrf')).body.csrfToken;
+    const loginRes = await loginAgent
+      .post('/api/auth/login')
+      .set('x-csrf-token', loginCsrf)
+      .send({ email: 'alice@example.com', password: 'NewStrongPassword123!' });
+    expect(loginRes.status).toBe(200);
+  });
+
+  test('Forgot password and reset password flow updates password securely', async () => {
+    const app = createApp();
+    await signupAndGetAgent(app, { username: 'alice', email: 'alice@example.com' });
+
+    const agent = request.agent(app);
+    const csrf = (await agent.get('/api/auth/csrf')).body.csrfToken;
+
+    const forgotRes = await agent
+      .post('/api/auth/forgot-password')
+      .set('x-csrf-token', csrf)
+      .send({ email: 'alice@example.com' });
+    expect(forgotRes.status).toBe(200);
+    expect(forgotRes.body.resetUrl).toContain('resetToken=');
+
+    const resetToken = new URL(forgotRes.body.resetUrl).searchParams.get('resetToken');
+    const resetRes = await agent
+      .post('/api/auth/reset-password')
+      .set('x-csrf-token', csrf)
+      .send({ token: resetToken, newPassword: 'ResetPassword123!' });
+    expect(resetRes.status).toBe(200);
+
+    // Token is single-use
+    const reuseRes = await agent
+      .post('/api/auth/reset-password')
+      .set('x-csrf-token', csrf)
+      .send({ token: resetToken, newPassword: 'AnotherPassword123!' });
+    expect(reuseRes.status).toBe(400);
+
+    // Login with reset password succeeds
+    const loginRes = await agent
+      .post('/api/auth/login')
+      .set('x-csrf-token', csrf)
+      .send({ email: 'alice@example.com', password: 'ResetPassword123!' });
+    expect(loginRes.status).toBe(200);
+  });
 });

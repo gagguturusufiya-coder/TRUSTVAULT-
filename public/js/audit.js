@@ -26,11 +26,13 @@
     });
   }
 
-  // Audit search, date filter, activity type filter & pagination
+  // Audit search, single date filter, activity type filter, Sort By & pagination
   const searchInput = document.getElementById('audit-search');
   const actionFilter = document.getElementById('audit-action-filter');
-  const dateFrom = document.getElementById('audit-date-from');
-  const dateTo = document.getElementById('audit-date-to');
+  const dateFilter = document.getElementById('audit-date-from');
+  const sortSelect = document.getElementById('audit-sort');
+  const tbody = document.getElementById('audit-tbody');
+  const gridView = document.getElementById('audit-grid-view');
   const prevBtn = document.getElementById('audit-prev-btn');
   const nextBtn = document.getElementById('audit-next-btn');
   const pageInfo = document.getElementById('audit-page-info');
@@ -44,8 +46,7 @@
     function matchesFilters(el) {
       const q = (searchInput ? searchInput.value : '').trim().toLowerCase();
       const action = actionFilter ? actionFilter.value : '';
-      const from = dateFrom ? dateFrom.value : '';
-      const to = dateTo ? dateTo.value : '';
+      const selectedDate = dateFilter ? dateFilter.value : '';
 
       const rowSearch = el.getAttribute('data-search') || '';
       const rowAction = el.getAttribute('data-action') || '';
@@ -53,9 +54,25 @@
 
       if (q && !rowSearch.includes(q)) return false;
       if (action && rowAction !== action) return false;
-      if (from && rowDate < from) return false;
-      if (to && rowDate > to) return false;
+      if (selectedDate && rowDate !== selectedDate) return false;
       return true;
+    }
+
+    function compareBySortMode(idxA, idxB) {
+      const mode = sortSelect ? sortSelect.value : 'newest';
+      const elA = allRows[idxA];
+      const elB = allRows[idxB];
+      const tsA = Number(elA.getAttribute('data-ts') || 0);
+      const tsB = Number(elB.getAttribute('data-ts') || 0);
+      const seqA = Number(elA.getAttribute('data-seq') || 0);
+      const seqB = Number(elB.getAttribute('data-seq') || 0);
+      const nameA = elA.getAttribute('data-doc-name') || '';
+      const nameB = elB.getAttribute('data-doc-name') || '';
+
+      if (mode === 'oldest') return tsA - tsB || seqA - seqB;
+      if (mode === 'name-asc') return nameA.localeCompare(nameB) || seqB - seqA;
+      if (mode === 'name-desc') return nameB.localeCompare(nameA) || seqB - seqA;
+      return tsB - tsA || seqB - seqA;
     }
 
     function renderAuditTable() {
@@ -63,6 +80,8 @@
       allRows.forEach((row, idx) => {
         if (matchesFilters(row)) matchedIndices.push(idx);
       });
+
+      matchedIndices.sort(compareBySortMode);
 
       const totalPages = Math.max(1, Math.ceil(matchedIndices.length / PAGE_SIZE));
       if (currentPage > totalPages) currentPage = totalPages;
@@ -76,8 +95,14 @@
 
       const start = (currentPage - 1) * PAGE_SIZE;
       matchedIndices.slice(start, start + PAGE_SIZE).forEach((idx) => {
-        if (allRows[idx]) allRows[idx].style.display = '';
-        if (allCards[idx]) allCards[idx].style.display = '';
+        if (allRows[idx]) {
+          allRows[idx].style.display = '';
+          if (tbody) tbody.appendChild(allRows[idx]);
+        }
+        if (allCards[idx]) {
+          allCards[idx].style.display = '';
+          if (gridView) gridView.appendChild(allCards[idx]);
+        }
       });
 
       if (pageInfo) {
@@ -90,7 +115,7 @@
       if (nextBtn) nextBtn.disabled = currentPage >= totalPages;
     }
 
-    [searchInput, actionFilter, dateFrom, dateTo].forEach((el) => {
+    [searchInput, actionFilter, dateFilter, sortSelect].forEach((el) => {
       if (el) {
         el.addEventListener('input', () => {
           currentPage = 1;

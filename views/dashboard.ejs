@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="csrf-token" content="<%= csrfToken %>" />
   <title>Dashboard — TrustVault</title>
+  <link rel="preload" href="/css/styles.css" as="style" />
   <link rel="stylesheet" href="/css/styles.css" />
 </head>
 <body>
@@ -15,7 +16,8 @@
       <%- include('partials/topbar', { currentUser, pageTitle: 'Dashboard', showTopSearch: true }) %>
 
       <main class="main-content">
-        <!-- Summary Stat Cards -->
+        <div id="dashboard-main-view">
+          <!-- Summary Stat Cards -->
         <section class="stats-grid">
           <div class="stat-card">
             <div>
@@ -66,20 +68,7 @@
         <div id="dash-success" class="alert alert-success"></div>
 
         <!-- Upload Document -->
-        <section class="card">
-          <div class="card-header">
-            <h2 class="card-title">Upload Document</h2>
-            <span class="subtitle">Private by default • Max 10 MB • PDF, Office, TXT, PNG, JPG</span>
-          </div>
-          <form id="upload-form" class="inline-form">
-            <input type="file" id="file-input" name="file" accept=".pdf,.doc,.docx,.txt,.xls,.xlsx,.ppt,.pptx,.png,.jpg,.jpeg" required style="flex:1; min-width:220px;" />
-            <button type="submit" id="upload-submit" class="btn btn-primary">Upload Private File</button>
-          </form>
-          <div id="upload-progress-wrap" class="progress-wrap">
-            <div class="progress-track"><div id="upload-progress-fill" class="progress-fill"></div></div>
-            <div id="upload-progress-label" class="progress-label">Uploading... 0%</div>
-          </div>
-        </section>
+        <%- include('partials/uploadSection') %>
 
         <!-- Search, Filter & Sort Toolbar -->
         <div class="toolbar">
@@ -169,12 +158,25 @@
             </div>
           <% } %>
         </section>
+        </div>
+
+        <div id="profile-drawer-backdrop" class="profile-drawer-backdrop" aria-hidden="true"></div>
+        <aside id="profile-drawer" class="profile-drawer" role="dialog" aria-modal="true" aria-labelledby="profile-drawer-title" aria-hidden="true">
+          <div class="profile-drawer-header">
+            <h2 id="profile-drawer-title">Account Profile</h2>
+            <button type="button" id="profile-drawer-close" class="profile-drawer-close" aria-label="Close profile panel">&times;</button>
+          </div>
+          <div class="profile-drawer-body">
+            <%- include('partials/profileSection', { currentUser }) %>
+          </div>
+        </aside>
       </main>
     </div>
   </div>
 
   <%- include('partials/docModals') %>
-  <script src="/js/nav.js"></script>
-  <script src="/js/dashboard.js"></script>
+  <script src="/js/nav.js" defer></script>
+  <script src="/js/dashboard.js" defer></script>
+  <script src="/js/profile.js" defer></script>
 </body>
 </html>

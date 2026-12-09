@@ -40,6 +40,7 @@ class FirestoreSessionStore extends session.Store {
         .doc(sid)
         .set({
           session: JSON.stringify(sess),
+          userId: sess && sess.userId ? sess.userId : null,
           expires,
           updatedAt: new Date(),
         });
@@ -56,6 +57,17 @@ class FirestoreSessionStore extends session.Store {
 
   touch(sid, sess, callback = () => {}) {
     this.set(sid, sess, callback);
+  }
+
+  async destroyAllForUser(userId) {
+    if (!userId) return 0;
+    const db = getDb();
+    const snap = await db
+      .collection(SESSIONS_COLLECTION)
+      .where('userId', '==', userId)
+      .get();
+    await Promise.all(snap.docs.map((d) => db.collection(SESSIONS_COLLECTION).doc(d.id).delete()));
+    return snap.size;
   }
 }
 

@@ -22,6 +22,7 @@ const ACTIVITY_META = {
 async function loadOwnedDocsWithShares(userId) {
   const rawOwned = await Document.findByOwner(userId);
   let totalOutgoingShares = 0;
+  const userCache = new Map();
 
   const ownedDocs = await Promise.all(
     rawOwned.map(async (d) => {
@@ -30,7 +31,10 @@ async function loadOwnedDocsWithShares(userId) {
       const shares = (
         await Promise.all(
           activeShares.map(async (s) => {
-            const u = await User.findById(s.userId);
+            if (!userCache.has(s.userId)) {
+              userCache.set(s.userId, await User.findById(s.userId));
+            }
+            const u = userCache.get(s.userId);
             if (!u) return null;
             return {
               user: { id: u.id, _id: u.id, username: u.username, email: u.email },
@@ -84,7 +88,18 @@ async function loadScopedAuditLogs(user, ownedIds) {
     const docIds = Array.from(new Set([...ownedIds, ...uploadedDocIds]));
     rawLogs = await AuditLog.findByDocIds(docIds, 200);
   }
-  return enrichUsersForLogs(rawLogs);
+  const enriched = await enrichUsersForLogs(rawLogs);
+  // Assign gap-free, deterministic 1..N sequence numbers in chronological order
+  // so scoped views never show confusing global sequence gaps across pages or filters.
+  const chronological = [...enriched].sort(
+    (a, b) => new Date(a.timestamp) - new Date(b.timestamp) || a.seq - b.seq
+  );
+  chronological.forEach((entry, index) => {
+    entry.displaySeq = index + 1;
+  });
+  return enriched.sort(
+    (a, b) => new Date(b.timestamp) - new Date(a.timestamp) || b.seq - a.seq
+  );
 }
 
 function createPagesRouter() {
@@ -102,10 +117,12 @@ function createPagesRouter() {
       return res.redirect('/dashboard');
     }
     const env = getEnv();
-    const error =
-      req.query.error === 'oauth_failed'
-        ? 'Google sign-in failed. Please try again.'
-        : null;
+    const errorMap = {
+      oauth_failed: 'Google sign-in failed. Please try again.',
+      oauth_lan_unsupported:
+        'Google Sign-In requires localhost or a public HTTPS URL (Google OAuth blocks private Wi-Fi IPs). Use Demo Accounts or email/password here, or open the deployed HTTPS URL.',
+    };
+    const error = errorMap[req.query.error] || null;
 
     return res.render('login', {
       csrfToken: req.session.csrfToken,
@@ -223,6 +240,8 @@ function createPagesRouter() {
   });
 
   router.get('/profile', requireAuth, (req, res) => {
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Content-Disposition', 'inline');
     return res.render('profile', {
       currentUser: req.user,
       csrfToken: req.session.csrfToken,

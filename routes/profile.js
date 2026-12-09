@@ -1,9 +1,11 @@
 const crypto = require('crypto');
 const path = require('path');
 const express = require('express');
+const bcrypt = require('bcrypt');
 const multer = require('multer');
 const { z } = require('zod');
 const User = require('../models/User');
+const { BCRYPT_ROUNDS } = require('../config/seedAdmin');
 const { requireAuth } = require('../middleware/auth');
 const { csrfProtection } = require('../middleware/csrf');
 const { AppError } = require('../middleware/errorHandler');
@@ -123,6 +125,97 @@ function createProfileRouter() {
       });
 
       return res.json({ user: User.toPublicJSON(updated) });
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  const changePasswordSchema = z.object({
+    currentPassword: z.string().max(128).optional().default(''),
+    newPassword: z
+      .string()
+      .min(8, 'New password must be at least 8 characters')
+      .max(128, 'New password must be at most 128 characters'),
+  });
+
+  // Update the authenticated user's password after verifying their current password.
+  router.put('/password', requireAuth, csrfProtection, async (req, res, next) => {
+    try {
+      const parsed = changePasswordSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: parsed.error.issues[0].message });
+      }
+
+      const fullUser = await User.findById(req.user.id);
+      if (!fullUser) {
+        return res.status(404).json({ error: 'User not found' });
+      }
+
+      if (fullUser.passwordHash) {
+        if (!parsed.data.currentPassword) {
+          return res.status(400).json({ error: 'Current password is required' });
+        }
+        const matches = await bcrypt.compare(parsed.data.currentPassword, fullUser.passwordHash);
+        if (!matches) {
+          return res.status(401).json({ error: 'Current password is incorrect' });
+        }
+        if (parsed.data.currentPassword === parsed.data.newPassword) {
+          return res.status(400).json({ error: 'New password must be different from current password' });
+        }
+      }
+
+      const newHash = await bcrypt.hash(parsed.data.newPassword, BCRYPT_ROUNDS);
+      await User.updatePassword(req.user.id, newHash);
+
+      await recordAudit({
+        actor: req.user.id,
+        action: 'password_change',
+        ip: getClientIp(req),
+      });
+
+      return res.status(200).json({ message: 'Password updated successfully.' });
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  const updateSettingsSchema = z.object({
+    notifications: z.object({
+      documentUpload: z.boolean(),
+      documentSharing: z.boolean(),
+      documentAccess: z.boolean(),
+      securityAlerts: z.boolean(),
+    }),
+    appearance: z.enum(['light', 'dark', 'system']),
+  });
+
+  // Save user notification and appearance preferences in Firestore.
+  router.put('/settings', requireAuth, csrfProtection, async (req, res, next) => {
+    try {
+      const parsed = updateSettingsSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ error: parsed.error.issues[0].message });
+      }
+      const updated = await User.updateSettings(req.user.id, parsed.data);
+      const pub = User.toPublicJSON(updated);
+      return res.status(200).json({
+        message: 'Settings saved successfully.',
+        settings: pub.settings,
+      });
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  // Reset user preferences back to defaults.
+  router.post('/settings/reset', requireAuth, csrfProtection, async (req, res, next) => {
+    try {
+      const updated = await User.updateSettings(req.user.id, User.DEFAULT_SETTINGS);
+      const pub = User.toPublicJSON(updated);
+      return res.status(200).json({
+        message: 'Settings reset to default.',
+        settings: pub.settings,
+      });
     } catch (err) {
       return next(err);
     }

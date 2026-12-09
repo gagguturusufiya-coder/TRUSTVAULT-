@@ -28,6 +28,10 @@
   function closeModal(id) {
     const el = document.getElementById(id);
     if (el) el.classList.remove('open');
+    if (id === 'preview-modal') {
+      const body = document.getElementById('preview-body');
+      if (body) body.textContent = '';
+    }
   }
 
   document.querySelectorAll('[data-close-modal]').forEach((btn) => {
@@ -85,20 +89,118 @@
   if (typeFilter) typeFilter.addEventListener('change', applyFilters);
   if (sortSelect) sortSelect.addEventListener('change', applySort);
 
-  // Upload form with XHR progress bar
+  // Upload form with Drag-and-Drop, client validation, and XHR progress bar
   const uploadForm = document.getElementById('upload-form');
+  const dropZone = document.getElementById('drop-zone');
+  const fileInput = document.getElementById('file-input');
+  const selectedFileInfo = document.getElementById('selected-file-info');
+  const selectedFileName = document.getElementById('selected-file-name');
+  const selectedFileMeta = document.getElementById('selected-file-meta');
+  const clearFileBtn = document.getElementById('clear-selected-file');
+  const ALLOWED_EXTENSIONS = /\.(pdf|doc|docx|txt|xls|xlsx|ppt|pptx|png|jpg|jpeg)$/i;
+  let activeFile = null;
+
+  function formatFileSize(bytes) {
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  }
+
+  function setSelectedFile(file) {
+    if (!file) {
+      activeFile = null;
+      if (fileInput) fileInput.value = '';
+      if (selectedFileInfo) selectedFileInfo.classList.add('hidden');
+      return;
+    }
+    if (!ALLOWED_EXTENSIONS.test(file.name || '')) {
+      showStatus('error', 'Unsupported file type. Allowed: PDF, DOC, DOCX, TXT, XLS, XLSX, PPT, PPTX, PNG, JPG, JPEG.');
+      setSelectedFile(null);
+      return;
+    }
+    if (file.size === 0) {
+      showStatus('error', 'Cannot upload an empty (0-byte) file.');
+      setSelectedFile(null);
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      showStatus('error', 'File exceeds maximum allowed size (10 MB).');
+      setSelectedFile(null);
+      return;
+    }
+
+    activeFile = file;
+    if (selectedFileName) selectedFileName.textContent = file.name;
+    if (selectedFileMeta) {
+      selectedFileMeta.textContent = `${file.type || 'document'} • ${formatFileSize(file.size)}`;
+    }
+    if (selectedFileInfo) selectedFileInfo.classList.remove('hidden');
+  }
+
+  if (fileInput) {
+    fileInput.addEventListener('change', () => {
+      const f = fileInput.files && fileInput.files[0] ? fileInput.files[0] : null;
+      setSelectedFile(f);
+    });
+  }
+
+  if (clearFileBtn) {
+    clearFileBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setSelectedFile(null);
+    });
+  }
+
+  if (dropZone && fileInput) {
+    ['dragenter', 'dragover'].forEach((evtName) => {
+      dropZone.addEventListener(evtName, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        dropZone.classList.add('drag-over');
+      });
+    });
+
+    ['dragleave', 'drop'].forEach((evtName) => {
+      dropZone.addEventListener(evtName, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        dropZone.classList.remove('drag-over');
+      });
+    });
+
+    dropZone.addEventListener('drop', (e) => {
+      const dropped = e.dataTransfer && e.dataTransfer.files ? e.dataTransfer.files[0] : null;
+      if (!dropped) return;
+      try {
+        const dt = new DataTransfer();
+        dt.items.add(dropped);
+        fileInput.files = dt.files;
+      } catch {
+        // Fallback: activeFile holds the dropped File object directly.
+      }
+      setSelectedFile(dropped);
+    });
+  }
+
   if (uploadForm) {
     uploadForm.addEventListener('submit', (e) => {
       e.preventDefault();
-      const fileInput = document.getElementById('file-input');
       const submitBtn = document.getElementById('upload-submit');
       const progressWrap = document.getElementById('upload-progress-wrap');
       const progressFill = document.getElementById('upload-progress-fill');
       const progressLabel = document.getElementById('upload-progress-label');
-      const file = fileInput && fileInput.files ? fileInput.files[0] : null;
+      const file = activeFile || (fileInput && fileInput.files ? fileInput.files[0] : null);
 
       if (!file) {
-        showStatus('error', 'Please select a file to upload.');
+        showStatus('error', 'Please select or drop a file to upload.');
+        return;
+      }
+      if (!ALLOWED_EXTENSIONS.test(file.name || '')) {
+        showStatus('error', 'Unsupported file type. Allowed: PDF, DOC, DOCX, TXT, XLS, XLSX, PPT, PPTX, PNG, JPG, JPEG.');
+        return;
+      }
+      if (file.size === 0) {
+        showStatus('error', 'Cannot upload an empty (0-byte) file.');
         return;
       }
       if (file.size > 10 * 1024 * 1024) {
@@ -106,8 +208,10 @@
         return;
       }
 
+      const labelSpan = submitBtn.querySelector('span');
       submitBtn.disabled = true;
-      submitBtn.textContent = 'Uploading...';
+      if (labelSpan) labelSpan.textContent = 'Uploading...';
+      else submitBtn.textContent = 'Uploading...';
       if (progressWrap) progressWrap.classList.add('show');
 
       const formData = new FormData();
@@ -137,7 +241,8 @@
         } else {
           showStatus('error', data.error || 'Upload failed');
           submitBtn.disabled = false;
-          submitBtn.textContent = 'Upload Private File';
+          if (labelSpan) labelSpan.textContent = 'Upload';
+          else submitBtn.textContent = 'Upload';
           if (progressWrap) progressWrap.classList.remove('show');
         }
       };
@@ -145,7 +250,8 @@
       xhr.onerror = () => {
         showStatus('error', 'Network error during upload.');
         submitBtn.disabled = false;
-        submitBtn.textContent = 'Upload Private File';
+        if (labelSpan) labelSpan.textContent = 'Upload';
+        else submitBtn.textContent = 'Upload';
         if (progressWrap) progressWrap.classList.remove('show');
       };
 
@@ -209,16 +315,16 @@
     });
   }
 
-  // Document Preview Modal
+  // Document Preview Modal (cache-busted per document ID so stale previews never appear)
   document.querySelectorAll('.preview-doc-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       const docId = btn.getAttribute('data-doc-id');
       const docName = btn.getAttribute('data-doc-name') || 'Document';
       const mime = (btn.getAttribute('data-doc-mime') || '').toLowerCase();
-      const viewUrl = `/api/documents/${docId}/view`;
+      const viewUrl = `/api/documents/${docId}/view?v=${Date.now()}`;
 
       document.getElementById('preview-modal-title').textContent = docName;
-      document.getElementById('preview-new-tab').setAttribute('href', viewUrl);
+      document.getElementById('preview-new-tab').setAttribute('href', `/api/documents/${docId}/view`);
 
       const body = document.getElementById('preview-body');
       body.textContent = '';

@@ -1,6 +1,6 @@
 # TrustVault Security Test Plan (`SECURITY_TEST_PLAN.md`)
 
-All scenarios below are implemented as automated Jest + Supertest integration tests running against `mongodb-memory-server`. Run the full suite with:
+All scenarios below are implemented as automated Jest + Supertest integration tests running against the in-memory Firestore and Storage test adapter (`NODE_ENV=test`). Run the full suite with:
 
 ```bash
 npm test
@@ -35,3 +35,5 @@ npm test
 - **NoSQL Injection & Rate Limiting**: `tests/auth.test.js` (`NoSQL injection payload in login is sanitized and rejected` and `Rate limiter blocks excessive login attempts with 429`).
 - **Concurrent Audit Writes**: `tests/audit.test.js` (`Concurrent audit writes via Firestore transactions maintain an unbroken chain`).
 - **CORS & Env Fail-Fast**: `tests/health.test.js` (`validateEnv supports MAX_FILE_SIZE and CORS_ORIGIN allowlist` and `validateEnv fails safely when SESSION_SECRET is missing`).
+- **Password Reset, Change Password & Profile Inline Rendering**: `tests/profile.test.js` (`GET /profile renders inline HTML (never triggers download) and PUT /api/profile/password updates password` and `Forgot password and reset password flow updates password securely`).
+- **Audit Trail UI & Document Name Mapping**: `tests/ui.test.js` (`Authenticated /dashboard shows My Documents, Shared With Me, and /audit scopes Verify button to admin` verifies exact document filenames, `YYYY-MM-DD, HH:mm` timestamps, single `Filter by Date`, `Sort By`, and Hash column hidden from UI).
