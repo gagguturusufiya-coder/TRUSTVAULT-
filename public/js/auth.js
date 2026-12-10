@@ -27,15 +27,9 @@
     });
   });
 
-  // Remember Me email persistence
-  const rememberCheckbox = document.getElementById('remember-me');
-  const loginEmailInput = document.getElementById('email');
-  if (rememberCheckbox && loginEmailInput && window.localStorage) {
-    const savedEmail = window.localStorage.getItem('tv_remembered_email');
-    if (savedEmail) {
-      loginEmailInput.value = savedEmail;
-      rememberCheckbox.checked = true;
-    }
+  // Ensure login fields start empty on fresh page load (never auto-fill from localStorage/storage)
+  if (window.localStorage) {
+    window.localStorage.removeItem('tv_remembered_email');
   }
 
   // Expand/collapse Demo Accounts panel and click-to-autofill credentials
@@ -143,14 +137,6 @@
           btn.disabled = false;
           setBtnLabel(btn, 'Sign In');
           return;
-        }
-
-        if (rememberCheckbox && window.localStorage) {
-          if (rememberCheckbox.checked) {
-            window.localStorage.setItem('tv_remembered_email', email);
-          } else {
-            window.localStorage.removeItem('tv_remembered_email');
-          }
         }
 
         window.location.href = '/dashboard';

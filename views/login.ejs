@@ -80,10 +80,10 @@
         <%= error || '' %>
       </div>
 
-      <form id="login-form" novalidate>
+      <form id="login-form" autocomplete="off" novalidate>
         <div class="form-group">
           <label for="email">Email Address</label>
-          <input type="email" id="email" name="email" required autocomplete="email" placeholder="you@example.com" />
+          <input type="email" id="email" name="email" value="" required autocomplete="off" placeholder="you@example.com" />
         </div>
         <div class="form-group">
           <div class="label-row">
@@ -91,7 +91,7 @@
             <button type="button" id="forgot-password-trigger" class="link-btn classic-forgot-link">Forgot Password?</button>
           </div>
           <div class="password-field">
-            <input type="password" id="password" name="password" required autocomplete="current-password" placeholder="Enter your password" />
+            <input type="password" id="password" name="password" value="" required autocomplete="new-password" placeholder="Enter your password" />
             <button type="button" class="password-toggle classic-show-btn" data-toggle-password="password" aria-label="Show password">Show</button>
           </div>
         </div>
