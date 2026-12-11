@@ -213,3 +213,9 @@ Test suites (53 tests total; see [SECURITY_TEST_PLAN.md](SECURITY_TEST_PLAN.md) 
 5. **Upgrade & Download**: As Alice, re-share with Bob at **Download** level. Bob can now download the file (`Content-Disposition: attachment`).
 6. **Immediate Revoke**: As Alice, click `×` next to Bob's share chip and confirm. Bob's previously working `/view` and `/download` URLs immediately return `404`.
 7. **Audit & Chain Verification**: Visit `/audit` as Alice to see events for her documents. Log in as the seeded Admin, visit `/audit`, and click **Verify Audit Chain** to recompute and confirm all SHA-256 hashes from `GENESIS`.
+
+## 🎥 TrustVault Project Demo
+
+Watch the complete demonstration of TrustVault:
+
+[▶ Watch TrustVault Demo Video](demo-video/TrustVault-demo.mp4)
