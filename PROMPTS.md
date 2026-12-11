@@ -95,3 +95,10 @@
   2. `.auth-wrapper` in `public/css/styles.css` still painted `trustvault-cyber-bg.jpg` over `body.classic-violet-body` until explicitly replaced with solid `#5A04E5`.
 - **How I caught it**: Running `tests/hardening.test.js` immediately caught the gzip streaming regression, and `Select-String` on `public/css/styles.css` located `.auth-wrapper` background image override.
 - **What I changed**: Updated `app.js`, `config/env.js`, `server.js`, `render.yaml`, `models/User.js`, `models/AuditLog.js`, `services/sessionStore.js`, `routes/auth.js`, `routes/profile.js`, `routes/docs.js`, `routes/pages.js`, `views/login.ejs`, `views/dashboard.ejs`, `views/audit.ejs`, `views/profile.ejs`, `views/partials/profileSection.ejs`, `views/partials/uploadSection.ejs`, `views/partials/sidebar.ejs`, `public/js/*`, `public/css/styles.css`, and `tests/profile.test.js` / `tests/ui.test.js` (53 tests across 7 suites passing).
+
+
+## Entry 14 — Vercel Serverless Deployment & Empty-on-Load Login Fields
+- **Prompt**: Add Vercel serverless deployment (`api/index.js`, `vercel.json` with `STORAGE_BACKEND=firestore` and safe `seedAdmin` singleton initialization), fix `"Invalid export found in module '/var/task/app.js'"` in Vercel Runtime Logs, and ensure `/login` email and password fields always start empty on load while preserving Demo Accounts click-to-autofill.
+- **What the AI got wrong**: Initial `vercel.json` omitted `"framework": null`, causing Vercel's Express preset to auto-detect root `app.js` (which exports `{ createApp }`, an object) instead of `api/index.js`.
+- **How I caught it**: Inspected Vercel Runtime Logs (`Invalid export found in module '/var/task/ap...'`) alongside `app.js` and `api/index.js`.
+- **What I changed**: Created `api/index.js` and `vercel.json` (with `"framework": null`, `includeFiles: "{views,public}/**"`, and `rewrites`), and updated `views/login.ejs` and `public/js/auth.js` to clear `localStorage` auto-fill and keep login inputs empty on fresh page load.

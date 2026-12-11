@@ -27,6 +27,8 @@ TrustVault is a security-focused document-sharing web application built with Nod
 ```text
 trustvault/
 ├── .github/workflows/ci.yml   # GitHub Actions CI
+├── api/
+│   └── index.js               # Vercel serverless entrypoint (caches app & seeds admin once)
 ├── config/
 │   ├── env.js                 # Zod environment validation (fail-fast)
 │   ├── firebase.js            # Firebase Admin SDK + in-memory test adapter + toDate()
@@ -45,6 +47,8 @@ trustvault/
 │   ├── Share.js               # Unique (documentId, userId) share model
 │   └── User.js                # User & profile/avatar model
 ├── public/                    # Static UI CSS (CSS variables) & CSP-safe JS only
+├── scripts/
+│   └── dev-preview.js         # Local Antigravity/VS Code preview launcher
 ├── routes/
 │   ├── audit.js               # GET /api/audit, GET /api/audit/verify
 │   ├── auth.js                # Register, signup, login, logout, Google OAuth, CSRF
@@ -58,9 +62,10 @@ trustvault/
 │   └── storageService.js      # Firebase Storage & Firestore chunked storage helpers
 ├── tests/                     # 7 Jest + Supertest suites (53 tests)
 ├── views/                     # EJS templates (login, signup, dashboard, documents, shared, audit, profile)
-└── render.yaml                # Render Blueprint for HTTPS production deployment
+├── render.yaml                # Render Blueprint for HTTPS production deployment
+├── vercel.json                # Vercel serverless config ("framework": null, includes views/public)
 ├── app.js                     # Express app factory
-└── server.js                  # Entrypoint
+└── server.js                  # Local HTTP entrypoint (npm start)
 ```
 
 ---
@@ -168,10 +173,23 @@ Test suites (53 tests total; see [SECURITY_TEST_PLAN.md](SECURITY_TEST_PLAN.md) 
 
 ---
 
-## Deployment Instructions (Render / Railway)
+## Deployment Instructions (Vercel / Render / Railway)
 
+### Option A: Vercel (Serverless)
 1. Push the repository to GitHub (verify `.env` is ignored and no secrets are committed).
-2. Create a new Web Service on **Render** or **Railway**:
+2. Import the GitHub repository in **Vercel** — [vercel.json](vercel.json) sets `"framework": null` so Vercel routes all requests to [api/index.js](api/index.js) (bundling `views/` and `public/`) instead of root `app.js`.
+3. Configure environment variables in Vercel Project Settings:
+   - `NODE_ENV=production`, `STORAGE_BACKEND=firestore`
+   - `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`
+   - `SESSION_SECRET=<fresh 64-hex-char random secret>`
+   - `ADMIN_USERNAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`
+   - `CORS_ORIGIN=https://<your-vercel-domain>.vercel.app`
+   - `MAX_FILE_SIZE=4194304`, `MAX_UPLOAD_BYTES=4194304` *(recommended because Vercel Serverless Functions enforce a ~4.5 MB request/response body limit)*
+   - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_CALLBACK_URL=https://<your-vercel-domain>.vercel.app/api/auth/google/callback`
+
+### Option B: Render / Railway (Full 10 MB Uploads)
+1. Push the repository to GitHub (verify `.env` is ignored and no secrets are committed).
+2. Create a new Web Service on **Render** (via [render.yaml](render.yaml)) or **Railway**:
    - **Build Command**: `npm ci`
    - **Start Command**: `npm start`
    - **Health Check Path**: `/health`
@@ -182,7 +200,7 @@ Test suites (53 tests total; see [SECURITY_TEST_PLAN.md](SECURITY_TEST_PLAN.md) 
    - `ADMIN_USERNAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`
    - `CORS_ORIGIN=https://<your-domain>`
    - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_CALLBACK_URL=https://<your-domain>/api/auth/google/callback`
-4. **HTTPS & Cookies**: `app.set('trust proxy', 1)` and `cookie.secure = true` are automatically enabled when `NODE_ENV=production`, ensuring session cookies are only transmitted over HTTPS behind Render/Railway's TLS proxy.
+4. **HTTPS & Cookies**: `app.set('trust proxy', 1)` and `cookie.secure = true` are automatically enabled when `NODE_ENV=production`, ensuring session cookies are only transmitted over HTTPS behind the platform's TLS proxy.
 
 ---
 
