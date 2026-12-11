@@ -218,4 +218,4 @@ Test suites (53 tests total; see [SECURITY_TEST_PLAN.md](SECURITY_TEST_PLAN.md) 
 
 Watch the complete demonstration of TrustVault:
 
-[▶ Watch TrustVault Demo Video](demo-video/TrustVault-demo.mp4)
+[▶ Watch / Download TrustVault Demo Video](demo-video/TrustVault-demo.mp4)
