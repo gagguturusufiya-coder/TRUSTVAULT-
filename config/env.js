@@ -25,6 +25,10 @@ const envSchema = z
     GOOGLE_CLIENT_ID: z.string().trim().optional().or(z.literal('')),
     GOOGLE_CLIENT_SECRET: z.string().trim().optional().or(z.literal('')),
     GOOGLE_CALLBACK_URL: z.string().trim().optional().or(z.literal('')),
+    SMTP_HOST: z.string().trim().default('smtp.gmail.com'),
+    SMTP_PORT: z.coerce.number().int().default(465),
+    SMTP_USER: z.string().trim().optional().or(z.literal('')),
+    SMTP_PASS: z.string().optional().or(z.literal('')),
     MAX_FILE_SIZE: z.coerce
       .number()
       .int()
@@ -104,6 +108,17 @@ const envSchema = z
         code: z.ZodIssueCode.custom,
         path: ['GOOGLE_CALLBACK_URL'],
         message: 'GOOGLE_CALLBACK_URL is required when Google OAuth is enabled',
+      });
+    }
+    // Require Gmail SMTP username and password together.
+    const hasSmtpUser = Boolean(data.SMTP_USER);
+    const hasSmtpPass = Boolean(data.SMTP_PASS);
+
+    if (hasSmtpUser !== hasSmtpPass) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: [hasSmtpUser ? 'SMTP_PASS' : 'SMTP_USER'],
+        message: 'SMTP_USER and SMTP_PASS must be set together',
       });
     }
 

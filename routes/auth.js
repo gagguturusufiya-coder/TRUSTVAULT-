@@ -10,6 +10,7 @@ const { csrfProtection } = require('../middleware/csrf');
 const { createAuthLimiter } = require('../middleware/rateLimit');
 const { getEnv } = require('../config/env');
 const { recordAudit, getClientIp } = require('../services/auditService');
+const { sendPasswordResetEmail } = require('../services/emailService');
 
 // Pre-computed dummy hash for constant-time login failure when user does not exist.
 const DUMMY_BCRYPT_HASH = '$2b$12$C6UzMDM.H6dfI/f/IKcEeO6rV6sT9E0w4G0Y2n1yV2yN7N8x0z7iG';
@@ -245,8 +246,25 @@ function createAuthRouter() {
 
         const origin = getRequestOrigin(req);
         resetUrl = `${origin}/login?resetToken=${rawToken}`;
-        if (process.env.NODE_ENV !== 'test') {
-          console.info(`[TrustVault Password Reset] ${email}: ${resetUrl}`);
+
+// Send the reset link through Gmail when SMTP is configured.
+        const env = getEnv();
+
+        if (env.SMTP_USER && env.SMTP_PASS) {
+          try {
+            await sendPasswordResetEmail({
+              to: email,
+              resetUrl,
+            });
+
+            console.info('[TrustVault] Password reset email sent.');
+          } catch (emailError) {
+            // Never log the reset URL, token, or email credentials.
+            console.error(
+              '[TrustVault] Password reset email delivery failed:',
+              emailError.code || 'SMTP_ERROR'
+            );
+          }
         }
       }
 
