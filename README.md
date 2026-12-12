@@ -11,7 +11,7 @@ TrustVault is a security-focused document-sharing web application built with Nod
 
 ## Features
 
-- **Accounts, Profile & Authentication**: Email/password signup and login (`bcrypt` cost 12), **Forgot Password / Reset Password** (single-use SHA-256 hashed 15-minute `passwordResets` tokens), **Change Password**, public Google OAuth 2.0 sign-in (with proxy-aware HTTPS callback resolution), server-side sessions (`express-session` + `FirestoreSessionStore`), session regeneration on login/signup, idempotent admin seeding via environment variables, and a right-side slide-out **Profile** drawer inside Dashboard (plus `/profile`) with name/username editing and magic-byte-verified avatar uploads (5 MB limit).
+- **Accounts, Profile & Authentication**: Email/password signup and login (`bcrypt` cost 12), **Forgot Password / Reset Password** (single-use SHA-256 hashed 15-minute `passwordResets` tokens delivered via **Nodemailer SMTP** when configured), **Change Password**, public Google OAuth 2.0 sign-in (with proxy-aware HTTPS callback resolution), server-side sessions (`express-session` + `FirestoreSessionStore`), session regeneration on login/signup, idempotent admin seeding via environment variables, and a right-side slide-out **Profile** drawer inside Dashboard (plus `/profile`) with name/username editing and magic-byte-verified avatar uploads (5 MB limit).
 - **Private-by-Default Document Storage**: Files uploaded via Multer `memoryStorage` (10 MB max, allowlist: PDF, DOC, DOCX, TXT, XLS, XLSX, PPT, PPTX, PNG, JPG, JPEG) and stored privately in Firebase Storage (Blaze plan) or private 512 KB chunked Firestore storage (`fileChunks`, Spark free plan)—never on local disk or public URLs.
 - **Granular Sharing & Immediate Revocation**: Owners share one document per target user (`view` or `download` level, enforced by deterministic `shares` document ID `${documentId}_${userId}`). Revocation marks `status: 'revoked'` + `revokedAt` and takes effect immediately on the next request.
 - **Centralized Policy Gate (`authorize`)**: Every `/view`, `/download`, `/share`, `/revoke`, and `/delete` route calls `services/policy.js` (`authorize(user, doc, action)`). Unshared documents return `404` so document existence is not leaked.
@@ -63,6 +63,7 @@ trustvault/
 │   └── profile.js             # GET/PUT /api/profile, POST/GET /api/profile/avatar
 ├── services/
 │   ├── auditService.js        # Firestore ACID transaction SHA-256 hash chain & verification
+│   ├── emailService.js        # Nodemailer SMTP password-reset email delivery
 │   ├── policy.js              # Centralized authorize(user, doc, action)
 │   ├── sessionStore.js        # FirestoreSessionStore for express-session
 │   └── storageService.js      # Firebase Storage & Firestore chunked storage helpers
@@ -117,6 +118,10 @@ trustvault/
 | `GOOGLE_CLIENT_ID` | Optional | Google OAuth 2.0 Client ID |
 | `GOOGLE_CLIENT_SECRET` | Optional | Google OAuth 2.0 Client Secret |
 | `GOOGLE_CALLBACK_URL` | If Google OAuth set | e.g. `http://localhost:3000/api/auth/google/callback` |
+| `SMTP_HOST` | No (default `smtp.gmail.com`) | SMTP server hostname for password-reset emails |
+| `SMTP_PORT` | No (default `465`) | SMTP port (`465` uses TLS/SSL) |
+| `SMTP_USER` | Optional | SMTP account email/username (enables email delivery when set with `SMTP_PASS`) |
+| `SMTP_PASS` | Optional | SMTP password or app password |
 | `MAX_FILE_SIZE` / `MAX_UPLOAD_BYTES` | No (default `10485760`) | Max upload size in bytes (capped at 10 MB) |
 | `CORS_ORIGIN` | Optional | Comma-separated allowed origins for production CORS (with `credentials: true`) |
 

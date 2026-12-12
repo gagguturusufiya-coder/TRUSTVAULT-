@@ -109,3 +109,20 @@
 - **What the AI got wrong**: None.
 - **How I caught it**: Verified recent git commits (`73c0d08`, `d5e139d`, `fc8dffb`) and confirmed `README.md` and `PROMPTS.md` reflect all current directories and features.
 - **What I changed**: Added `demo-video/` to the `README.md` architecture tree alongside the YouTube demo thumbnail/download section, and recorded Entry 15 in `PROMPTS.md`.
+
+
+## Entry 16 — Nodemailer SMTP Password-Reset Email Delivery
+- **Prompt**: Add real SMTP email delivery for Forgot Password reset links (`services/emailService.js`, `SMTP_HOST`/`SMTP_PORT`/`SMTP_USER`/`SMTP_PASS` in `config/env.js`, and `sendPasswordResetEmail` in `routes/auth.js`), and update `PROMPTS.md` and `README.md`.
+- **What the AI got wrong**: None.
+- **How I caught it**: Inspected `services/emailService.js`, `config/env.js`, and `routes/auth.js` to verify that reset tokens, URLs, and SMTP credentials are never logged on failure and `resetUrl` is omitted in production responses.
+- **What I changed**: Documented `services/emailService.js` and the `SMTP_*` environment variables in `README.md`, and recorded Entry 16 in `PROMPTS.md`.
+
+ 
+
+## Entry 17 — Updated Live Vercel Deployment URL
+
+- **Prompt**: Update the TrustVault live deployment URL in the GitHub repository documentation and make the current production application link easy to access.
+- **What the AI got wrong**: The GitHub repository About section still displayed the previous Vercel deployment URL.
+- **How I caught it**: Compared the old GitHub About website link with the current TrustVault deployment URL.
+- **What I changed**: Updated the Live Demo link in `README.md` to `https://trustvault-rho-gray.vercel.app/` and prepared the GitHub repository About section for the same URL update.
+
