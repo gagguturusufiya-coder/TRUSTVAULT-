@@ -214,8 +214,4 @@ Test suites (53 tests total; see [SECURITY_TEST_PLAN.md](SECURITY_TEST_PLAN.md) 
 6. **Immediate Revoke**: As Alice, click `×` next to Bob's share chip and confirm. Bob's previously working `/view` and `/download` URLs immediately return `404`.
 7. **Audit & Chain Verification**: Visit `/audit` as Alice to see events for her documents. Log in as the seeded Admin, visit `/audit`, and click **Verify Audit Chain** to recompute and confirm all SHA-256 hashes from `GENESIS`.
 
-## 🎥 TrustVault Project Demo
-
-Watch the complete demonstration of TrustVault:
-
-[▶ Watch / Download TrustVault Demo Video](demo-video/TrustVault-demo.mp4)
+[▶ Watch / Download TrustVault Demo Video](demo-video/TrustVault-demo%20(1).mp4)
