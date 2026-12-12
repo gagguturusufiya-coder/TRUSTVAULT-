@@ -102,3 +102,10 @@
 - **What the AI got wrong**: Initial `vercel.json` omitted `"framework": null`, causing Vercel's Express preset to auto-detect root `app.js` (which exports `{ createApp }`, an object) instead of `api/index.js`.
 - **How I caught it**: Inspected Vercel Runtime Logs (`Invalid export found in module '/var/task/ap...'`) alongside `app.js` and `api/index.js`.
 - **What I changed**: Created `api/index.js` and `vercel.json` (with `"framework": null`, `includeFiles: "{views,public}/**"`, and `rewrites`), and updated `views/login.ejs` and `public/js/auth.js` to clear `localStorage` auto-fill and keep login inputs empty on fresh page load.
+
+
+## Entry 15 — Project Demo Video & Documentation Sync
+- **Prompt**: Compress and rename the TrustVault demo video, add a clickable YouTube demo thumbnail and download link to `README.md`, and keep `PROMPTS.md` and `README.md` synchronized with the repository.
+- **What the AI got wrong**: None.
+- **How I caught it**: Verified recent git commits (`73c0d08`, `d5e139d`, `fc8dffb`) and confirmed `README.md` and `PROMPTS.md` reflect all current directories and features.
+- **What I changed**: Added `demo-video/` to the `README.md` architecture tree alongside the YouTube demo thumbnail/download section, and recorded Entry 15 in `PROMPTS.md`.

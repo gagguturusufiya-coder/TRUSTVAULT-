@@ -29,6 +29,7 @@ trustvault/
 ├── .github/workflows/ci.yml   # GitHub Actions CI
 ├── api/
 │   └── index.js               # Vercel serverless entrypoint (caches app & seeds admin once)
+├── demo-video/                # Compressed TrustVault project demo video
 ├── config/
 │   ├── env.js                 # Zod environment validation (fail-fast)
 │   ├── firebase.js            # Firebase Admin SDK + in-memory test adapter + toDate()
