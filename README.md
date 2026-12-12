@@ -3,6 +3,11 @@
 TrustVault is a security-focused document-sharing web application built with Node.js, Express, Firebase (Cloud Firestore + Firebase Storage via `firebase-admin`), and EJS. Every document operation is gated by a single centralized server-side authorization policy, files are stored privately in Firebase Storage (never on local disk or public URLs), and all security-relevant actions are recorded in a tamper-evident, SHA-256 hash-chained audit log.
 
 ---
+## Live Demo
+
+[Open TrustVault](https://trustvault-rho-gray.vercel.app/)
+
+---
 
 ## Features
 
