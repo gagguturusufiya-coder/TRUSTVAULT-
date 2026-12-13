@@ -5,7 +5,7 @@ TrustVault is a security-focused document-sharing web application built with Nod
 ---
 ## Live Demo
 
-[Open TrustVault](https://trustvault-rho-gray.vercel.app/)
+[Open TrustVault](https://trustvault-rho-gray.vercel.app/)    (Open in MicrsoftEdge and Firefox)
 
 ---
 
